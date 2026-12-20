@@ -1,0 +1,31 @@
+name: Android bug report
+description: Report a problem with installation, gameplay, controls, sound or saves.
+title: "[Android] "
+body:
+  - type: markdown
+    attributes:
+      value: "Please keep ROMs, game download links, saves, private logs and personal information out of public reports."
+  - type: input
+    id: version
+    attributes:
+      label: App version, device and Android version
+      placeholder: "v0.2.3, Motorola Razr Fold, Android version"
+    validations:
+      required: true
+  - type: textarea
+    id: issue
+    attributes:
+      label: What happened and what did you expect?
+      description: Include the mission or tutorial and the steps to repeat the problem.
+    validations:
+      required: true
+  - type: input
+    id: layout
+    attributes:
+      label: Screen and controls
+      description: Include orientation, cover or unfolded display, screen size preset and control mode.
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Optional details
+      description: For audio or display problems, export the runtime log from Menu before restarting. Paste only relevant lines with identifying details removed.

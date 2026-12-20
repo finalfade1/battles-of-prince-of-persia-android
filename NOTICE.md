@@ -1,6 +1,6 @@
 # Source and license notices
 
-Built for the user's private game-file workflow on 2026-10-10.
+This unofficial Android project requires a player-supplied European AB2P cartridge image.
 
 - ndsrecomp, copyright 2026 Matthew Stanley and contributors: project source
   has PolyForm Noncommercial, MIT and GPL-3.0-or-later portions. See
@@ -20,4 +20,4 @@ Built for the user's private game-file workflow on 2026-10-10.
 New native integration and Android launcher source may be used under
 GPL-3.0-or-later; the game-derived bank code retains the underlying game's
 rights. No claim of ownership of the game is made. The source checkpoint is
-intended for the user's own continuation and rebuilding.
+provided for inspection and rebuilding. The game, its art and trademarks belong to their respective owners. No game rights are granted by the mobile code license.

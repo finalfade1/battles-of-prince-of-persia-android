@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="44" viewBox="0 0 184 44" role="img" aria-label="Buy me a coffee">
+  <title>Buy me a coffee</title>
+  <rect width="100%" height="44" rx="9" fill="#29201e"/>
+  <g transform="translate(16 11)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2 5h16v9c0 4-3 6-6 6H8c-3 0-6-2-6-6zM18 6h2a4 4 0 0 1 0 8h-2"/><path fill="#ff685d" stroke="none" d="M10 16l-4-4a2.6 2.6 0 0 1 4-3.3A2.6 2.6 0 0 1 14 12z"/>
+  </g>
+  <g font-family="DejaVu Sans, Arial, sans-serif" fill="#fff">
+    <text x="49" y="27" font-size="14" font-weight="bold">Buy me a coffee</text>
+  </g>
+</svg>

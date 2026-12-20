@@ -14,7 +14,7 @@ root = Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser()
 parser.add_argument('--resume',type=Path)
 parser.add_argument('--runner',type=Path,default=root/'build/desktop/nds_runner')
-parser.add_argument('--rom',type=Path,default=root/'upload/Battles of Prince of Persia (axekin.com).nds')
+parser.add_argument('--rom',type=Path,required=True,help="Path to your own unmodified European AB2P .nds file")
 parser.add_argument('--out',type=Path,default=root/'build/startup')
 args=parser.parse_args()
 out = args.out.resolve()

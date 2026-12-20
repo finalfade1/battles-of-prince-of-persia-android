@@ -1,179 +1,100 @@
-# Battles of Prince of Persia — Android personal build
+<p align="center">
+  <img src="android/res/drawable-nodpi/prince_cover.webp" width="108" alt="Battles of Prince of Persia cover">
+</p>
 
-This project builds an arm64 Android APK for the exact supplied European
-Nintendo DS image, game code **AB2P**. It uses ndsrecomp 0.6.10 to translate
-ARM9/ARM7 instructions into C and compile them into native Android code.
-Additional banks come from code the game decompresses and copies into RAM.
-Every RAM bank checks the current guest bytes before dispatch. The Tier 3
-interpreter remains available for code absent from those banks. This is a
-hybrid static recompilation, not a complete source decompilation or a
-static-only port.
+<h1 align="center">Battles of Prince of Persia</h1>
+<p align="center"><strong>An unofficial Android port of the Nintendo DS turn-based strategy game</strong></p>
+<p align="center">v0.2.3 &nbsp; · &nbsp; Android 9+ &nbsp; · &nbsp; ARM64 &nbsp; · &nbsp; Offline &nbsp; · &nbsp; Phones and foldables</p>
 
-See [the project review](REVIEW.md) for verified results and open issues.
-Keep this repository private. The translated game code is specific to AB2P.
+<p align="center">
+  <a href="https://github.com/finalfade1/battles-of-prince-of-persia-android/releases/download/v0.2.3/Battles_of_Prince_of_Persia_v0.2.3.apk"><img src="docs/download.svg" alt="Download the Android APK, 30.2 MB" width="238"></a>
+  &nbsp;
+  <a href="https://ko-fi.com/finalfade1"><img src="docs/coffee.svg" alt="Buy FinalFade1 a coffee on Ko-fi" width="184"></a>
+</p>
+<p align="center"><strong>Bring your own legally obtained European AB2P .nds file.</strong><br>
+The APK includes translated game code and cover art. You need the matching ROM to play.</p>
+<p align="center">
+  <a href="https://github.com/finalfade1/battles-of-prince-of-persia-android/releases/tag/v0.2.3">Release notes</a> &nbsp; · &nbsp;
+  <a href="CONTROLS.md">Touch guide</a> &nbsp; · &nbsp;
+  <a href="docs/BUILD.md">Build and verify</a> &nbsp; · &nbsp;
+  <a href="https://github.com/finalfade1/battles-of-prince-of-persia-android/issues/new/choose">Report a bug</a>
+</p>
+
+Deploy your army, spend cards to give orders and choose when to attack. Drag a unit across the battlefield with one finger, then swipe the information panel to check its range. Both DS screens stay visible while you play.
+
+[![Five screen sizes on an unfolded display, from Maximum bottom through Equal screens](docs/screen-sizes.png)](docs/screen-sizes.png)
+
+*Desktop layout preview at 2232 × 2484. Tap the image for a closer look. The five layouts introduced in v0.2.2 carry over to v0.2.3.*
 
 ## Install and play
 
-Install `Battles_of_Prince_of_Persia_v0.2.3.apk` (version code 8) over
-the installed app. Keep the existing installation and its private game data.
-For a first install, choose the matching AB2P file once. The app verifies its
-size and SHA-256 before starting the game.
+1. Download [Battles_of_Prince_of_Persia_v0.2.3.apk](https://github.com/finalfade1/battles-of-prince-of-persia-android/releases/download/v0.2.3/Battles_of_Prince_of_Persia_v0.2.3.apk) on a 64-bit ARM Android phone or tablet.
+2. Open the APK. If Android asks, allow installation from your browser or file manager. Choose **Install** or **Update**. **Keep your current installation** if you already play. Uninstalling can erase local saves.
+3. On first launch, tap **Import game file** and choose your extracted European `.nds` file. Leave **Use touch controls** checked and tap **Play**. Subsequent launches go straight into the game.
 
-Version 0.2.3 corrects the alternating brightness visible on the battlefield.
-The renderer displays matching five-bit colors at a consistent brightness
-on both screens. This happens automatically, including after a quick load.
-Your chosen screen size, touch settings and save paths stay the same.
+<details>
+<summary>Why was my game file rejected?</summary>
 
-**MENU → Quick save** writes slot 1. Each successful save replaces the previous
-quick save. **MENU → Load quick save** restores the same slot, including after
-a restart. The ordinary cartridge save is separate. On 0.1.2, slot 0 was
-rejected before it could write a snapshot, so those attempts cannot be loaded.
+The app checks the exact size and SHA-256 on the device. Other regions, trimmed files, patched copies and ZIP archives fail this check. Renaming a file won't change its contents. The setup screen calls this the “supplied” file. You supply it yourself.
 
-Version 0.1.3 also changes Android audio recovery. With the reported 1,024-frame
-callbacks, the target starts at roughly 250 ms and tops out at 375 ms. When
-the queue runs low, the callback overlaps similar sections of the stereo
-waveform to bridge short shortages. Healthy queues still copy samples directly.
-If playback runs dry, the restart threshold is now about 188 ms of buffered
-audio. This measures audio content, not the wall time to produce it.
-
-The app retains the adaptive cover icon and installed version display from
-0.1.2. See [packaging checks](validation/v0.2.3/packaging-checks.json).
-
-The runtime log records five-second audio and timing summaries. Tap
-**MENU → Export runtime log** to export it after reproducing a problem.
-The log is replaced on the next launch. Export it during the affected session.
-
-The expected image is 33,554,432 bytes:
-
-- SHA-256: `1dfaff0e2a0f1308caecefaa3c87a45bca7029086b7f93de19d7323969a44e66`
-- SHA-1: `0479d4a27a41987942ee90dc954d85832f4eac93`
-
-The APK does not package the complete cartridge or a retail BIOS/firmware
-dump. FreeBIOS and generated firmware support direct cartridge boot.
-The game's initial loading and later mission-loading screens can take time.
-
-## Foldable display and controls
-
-Touch controls are on by default. The lower screen gets extra space on the
-open display. Both panels keep their 4:3 shape. On a wide landscape display,
-the information screen sits to the left. The larger play area scales the
-original pixels. It does not extend the field of view.
-
-Choose **Menu → Screen size** in touch mode to adjust both panels. The
-five choices run from Maximum bottom to Equal screens. Standard keeps the
-0.2.1 split. The app remembers one choice across restarts, rotations and
-folding. On narrow displays two settings may fit the same screen sizes.
-Tap **Fit** to undo temporary zoom and return to the chosen split.
-
-Tap the upper panel to enlarge or restore it. In touch mode, the game's tutorial
-also shows an English touch hint outside the game panels. Advance the lesson
-as usual. The hint follows the page and clears automatically. **Menu → Hide
-tutorial touch hints** turns these messages off until you re-enable them.
-
-| What you want to do | Touch control |
+| Cartridge check | Expected value |
 | --- | --- |
-| Navigate, deploy or issue an order | Tap or drag on the play area. Use the game's confirmation and cancel icons. |
-| Read or play a card | Tap to select. Drag to Give Orders, Preview Effect or Play Effect when available. |
-| Scroll the map | At normal zoom, put two fingers down together and drag. Hold the offset to keep scrolling. |
-| Scroll one-handed | Tap Pan, then hold in the desired direction away from center. Tap Pan again to finish. |
-| Check terrain or unit details | Hold still for 440 ms, or enable Inspect and tap. |
-| Cycle movement, command or missile ranges | Leave Inspect highlighted and tap the same unit again. |
-| Change information pages | Swipe left or right on the information screen. |
-| Select the next ready unit | Tap Next unit when giving orders. |
-| Read small text | Tap the info panel to enlarge. On equal-size screens drag the magnified panel to read it. Tap again to restore. |
-| Magnify the board | Pinch the play area. Two fingers reposition a magnified view. Tap Fit to reset both panels and clear tools. |
-| Save, load, change controls or read help | Tap Menu or use Android Back. |
+| Game code | AB2P (Europe) |
+| File size | 33,554,432 bytes |
+| SHA-256 | `1dfaff0e2a0f1308caecefaa3c87a45bca7029086b7f93de19d7323969a44e66` |
 
-Turn off the highlighted tool before playing normally. For holding cards
-still, choose **Menu → Use normal holds for cards**. Inspect remains available.
-Select **Menu → Show original DS controls** to restore the full button layout.
-See [the control audit](CONTROLS.md) for game-specific combinations and test limits.
+FreeBIOS and generated firmware handle startup. You don't need a separate retail BIOS or firmware dump. The first boot and mission loading can take time.
 
-Game saves use an 8,192-byte EEPROM, matching melonDS's AB2P database entry
-(`0x50324241`, type 2). Quick saves store the full core state separately.
-Game saves flush on pause and exit. Quick saves check the game and runtime
-build identity before loading. They are not automatically loaded on launch.
+</details>
 
-## Validation limits
+## Your first turn
 
-One campaign was started and continued from a saved core state while adding
-native banks. Language selection, campaign scenes, mission selection and
-the first campaign board rendered successfully. Touch input advanced the
-game's own menus and tutorial; simultaneous D-pad and stylus input scrolled
-the mission map with the final native bank set. The runtime produced nonzero audio samples.
-No multiplayer session or complete campaign walkthrough was performed.
+| To do this | Use this control |
+| --- | --- |
+| Deploy or move | Drag a unit to a highlighted square, then confirm in the game. |
+| Use a card | Tap to read it. Drag it to **Give Orders**, **Preview Effect** or **Play Effect**. |
+| Pan the map | Drag with two fingers at normal zoom, or tap **Pan** and hold away from the center. |
+| Check range or terrain | Hold a square or turn on **Inspect**. Tap the same unit again to cycle ranges. |
+| Read the upper screen | Swipe to change pages. Tap to enlarge it and tap again to restore. |
+| Find a ready unit | Tap **Next unit** while giving orders. |
+| Zoom and reset | Pinch the board. Tap **Fit** to restore both panels and clear active tools. |
 
-The production geometry/input code passed 87 checks, plus an SDL finger-event
-integration check for buttons, simultaneous stylus input, short taps and
-inset changes. The presentation harness rendered the actual DS frame at
-2232×2484 and 1080×2520. These are host layout previews, not phone screenshots.
+Turn off **Pan** or **Inspect** to resume normal taps. **Menu → Show original DS controls** brings back every button without restarting. Android Back opens the menu. Use the game's X to cancel an order.
 
-The APK's signature, launcher, arm64 libraries, required JNI exports and
-16 KiB ELF alignment are checked during packaging.
-The Razr Fold played 0.1.2 well overall, but quick saves failed and there
-were intermittent audio cuts. The 0.1.3 tests use the real serializer with
-synthetic device state and simulated audio data. Confirm the change on the
-phone before relying on quick saves. See `validation/summary.json`.
+### Tutorial hints and screen sizes
 
-## Assemble separate builds
+<img align="right" src="docs/tutorial.png" width="34%" alt="Desktop preview showing the touch hint for changing information pages">
 
-The launcher and arm64 workflows compile separate unsigned components. Download
-the two matching artifacts, extract the launcher to `build/` and the native
-libraries plus build ID header to `build/runtime/`. Use the original private
-signing environment described below. The signed 0.1.1 baseline is used to
-check the certificate, asset data and library inventory. The new engine comes
-from the arm64 workflow.
+When the tutorial asks for Left or Right on the D-pad, a message beside the game tells you to swipe the upper screen. Hints follow the lesson and disappear as you advance. You can hide them in **Menu**.
 
-```sh
-python3 tools/assemble_update.py \
-  --baseline /path/to/Battles_of_Prince_of_Persia_v0.1.1_audio.apk \
-  --runtime build/runtime --launcher build/launcher-unsigned.apk \
-  --apksigner-jar "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" \
-  --output dist/Battles_of_Prince_of_Persia_v0.2.3.apk
-```
+Choose **Menu → Screen size** in touch mode. Select **Maximum bottom** for the largest battlefield, **Standard** for the default split or **Equal screens** for matching panels. **Larger bottom** and **Balanced** fill the gaps.
 
-## Rebuild
+Your choice survives restarts, rotation and folding. In wide landscape, the battlefield moves to the right. On narrow phones, adjacent presets may look alike.
 
-The Android launcher, native controls, audio policy, patch and tests are tracked
-as ordinary files. The generated C sources and patched dependencies are in
-two checksummed archives under `sources/`. Use Linux with Bash, GNU tar,
-XZ, patch, Python 3.11+, a C++20 compiler and the SDL2 runtime for the host tests.
+[See all gestures and button combinations →](CONTROLS.md)
 
-```sh
-bash tools/unpack.sh
-bash tools/test_host.sh
-bash tools/test_save.sh
-```
+<br clear="right">
 
-Unpacking applies `patches/mobile-013.patch` and then `patches/mobile-023.patch`
-on top of the archived Android sources. The generated and vendor trees are
-ignored by Git. Record future changes to those trees in patches and refresh the
-source archives and hashes before committing. The raw captures, personal states,
-cartridge, APK and credentials stay in the separate original checkpoint or in
-private storage. The existing banks suffice to rebuild without the raw captures.
-The optional bank regeneration scripts need the original private capture inputs.
+## Save your campaign
 
-For an update, use the original keystore with alias `personal`. Set
-`BPOP_KEYSTORE` to its absolute path and supply `BPOP_STORE_PASS` in the local
-environment. Set `BPOP_KEY_PASS` only if it differs. Do not commit these values.
-The packager checks the signer against the original certificate and stops if
-the key is missing or different. The build also checks the original quick-save
-ID. Reassess this ID whenever the core state format changes.
+**Menu → Quick save** overwrites slot 1. **Load quick save** restores that snapshot, even after restarting. Keep using the game's regular save too. It is stored separately and quick saves depend on a compatible runtime. The export option backs up the regular game save only. The app currently has no import option for that backup.
 
-Required tools: Python 3.11+, CMake 3.20+, Ninja, JDK 17, Android NDK r27b,
-SDK Android 35 `android.jar`, and SDK Build Tools 35.0.0. No Gradle download is
-required. For example:
+## What changed in v0.2.3
 
-```sh
-export ANDROID_NDK_ROOT=/path/to/android-ndk-r27b
-export ANDROID_BUILD_TOOLS=/path/to/android-sdk/build-tools/35.0.0
-export ANDROID_JAR=/path/to/android-sdk/platforms/android-35/android.jar
-export JAVA_HOME=/path/to/jdk-17
-bash build.sh
-```
+This update addresses a faint alternating brightness on both screens. In a [48-frame desktop test](validation/v0.2.3/readback.json), stationary pixels stayed stable on both panels across all five layouts. Confirmation on physical devices is still welcome.
 
-The pinned source revisions and checksums are in `provenance.json`. The
-runtime patches are in `patches/ndsrecomp-android.patch`. The native runner
-links GPL-covered melonDS device code; dependency license texts and matching
-sources are included. The recompiler and other project portions retain their
-respective upstream licenses. See `NOTICE.md` and dependency notices.
+Earlier builds ran on a Motorola Razr Fold. Checks cover the first campaign board, touch gestures, 37 lessons and 116 English tutorial pages. Full campaign completion, multiplayer and every Android device remain unverified. See the [test results and limitations](REVIEW.md).
+
+[Report a problem](https://github.com/finalfade1/battles-of-prince-of-persia-android/issues/new/choose) with your device, Android version, layout and the steps that reproduce it. For audio issues, choose **Menu → Export runtime log** before relaunching. Share only relevant lines after removing personal information. Please keep ROMs, saves and download links out of issues.
+
+## How it runs
+
+The port uses [ndsrecomp](https://github.com/RetroPortingToolKit/ndsrecomp) to translate ARM7 and ARM9 instructions into C and compile them for Android. The runtime uses 73 banks of translated code and falls back to an interpreter for uncovered instructions. This hybrid approach still reads game data from your own cartridge image.
+
+Development included AI assistance with code, tests and documentation. The [build guide](docs/BUILD.md) covers the source archives, tests and release fingerprints. See [credits and licenses](NOTICE.md) for ndsrecomp, melonDS, SDL, FreeBIOS and the other dependencies.
+
+## Support
+
+If you enjoyed playing, [buy FinalFade1 a coffee on Ko-fi](https://ko-fi.com/finalfade1). Tips are optional. The download and all features are free.
+
+This is an independent fan project unaffiliated with Ubisoft or Nintendo. The game, artwork and trademarks belong to their respective owners. No cartridge image is included or provided here.
