@@ -46,7 +46,12 @@ public final class SetupActivity extends Activity {
         content.setBackgroundColor(0xff111820);
         TextView title = label("Battles of Prince of Persia", 26);
         content.addView(title);
-        content.addView(label("Android build 0.1.0", 14));
+        try {
+            String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            content.addView(label("Android build " + version, 14));
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            // The version line is optional. Import and launch are still available.
+        }
         content.addView(label("Import your AB2P .nds file once. After that, opening the app goes straight into the game.", 17));
         status = label(ready(this) ? "Game ready." : "Choose the supplied 32 MB game file.", 16);
         content.addView(status);

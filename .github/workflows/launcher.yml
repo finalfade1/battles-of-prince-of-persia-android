@@ -1,0 +1,40 @@
+name: Android launcher check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'tools/build_launcher.sh'
+      - '.github/workflows/launcher.yml'
+permissions:
+  contents: read
+jobs:
+  launcher:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and verify the launcher
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          bash tools/build_launcher.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-launcher
+          path: build/launcher-*
+          retention-days: 3
+          if-no-files-found: error
+      - name: Stage SDK signer for local packaging
+        run: |
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" build/apksigner.jar
+          sha256sum build/apksigner.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-signer
+          path: build/apksigner.jar
+          retention-days: 1

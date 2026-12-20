@@ -2,3 +2,4 @@
 *.xz binary
 *.patch -text
 android/assets/licenses/** -text
+*.webp binary

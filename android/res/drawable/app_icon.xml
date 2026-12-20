@@ -1,6 +1,13 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#121922" android:pathData="M0,0H108V108H0Z" />
-    <path android:fillColor="#CBA25B" android:pathData="M19,26H89V49H19ZM19,56H89V79H19Z" />
-    <path android:fillColor="#272C33" android:pathData="M23,30H85V45H23ZM23,60H85V75H23Z" />
-    <path android:fillColor="#CBA25B" android:pathData="M46,63H50V67H54V71H50V75H46V71H42V67H46ZM68,64H73V69H68ZM76,70H81V75H76Z" />
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/black" />
+    <foreground>
+        <!-- Keep the original artwork intact. Frame the Prince inside the
+             launcher's central 72 dp viewport on its 108 dp canvas. -->
+        <inset android:insetLeft="-11dp" android:insetRight="-5dp"
+            android:insetTop="-10dp" android:insetBottom="-6dp">
+            <bitmap android:src="@drawable/prince_cover" android:gravity="fill"
+                android:filter="true" />
+        </inset>
+    </foreground>
+</adaptive-icon>
