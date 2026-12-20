@@ -13,4 +13,7 @@ done
 if ! grep -q "bpop_quick_command(request)" vendor/ndsrecomp/runner/src/frontend.cpp; then
     patch --batch --forward -d vendor/ndsrecomp -p1 < patches/mobile-013.patch
 fi
+if ! grep -q 'panels\[0\]\.prepare' vendor/ndsrecomp/runner/src/frontend.cpp; then
+    patch --batch --forward -d vendor/ndsrecomp -p1 < patches/mobile-023.patch
+fi
 python3 tools/check_sources.py

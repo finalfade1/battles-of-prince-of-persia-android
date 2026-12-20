@@ -1,0 +1,20 @@
+--- a/runner/src/frontend.cpp
++++ b/runner/src/frontend.cpp
+@@ -35,4 +35,5 @@
+ #include "mobile_quicksave.h"
+ #include "mobile_stretch.h"
++#include "mobile_color.h"
+ #endif
+ #if defined(NDS_HAVE_COMPUTE_RENDERER)
+@@ -2013,4 +2014,11 @@
+         runtime_ui, top_pixels, top_width, kScreenHeight);
+     uint64_t start = SDL_GetPerformanceCounter();
++#if defined(NDS_MOBILE_FRONTEND)
++    if (bpop_mobile_active()) {
++        static por::mobile::DisplayPanel panels[2];
++        top_pixels = panels[0].prepare(top_pixels, top_width, kScreenHeight);
++        bottom_pixels = panels[1].prepare(bottom_pixels, bottom_width, kScreenHeight);
++    }
++#endif
+     SDL_UpdateTexture(presentation.textures[0], nullptr, top_pixels,
+                       top_width * sizeof(uint32_t));
