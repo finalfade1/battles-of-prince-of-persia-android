@@ -14,7 +14,7 @@ Keep this repository private. The translated game code is specific to AB2P.
 
 ## Install and play
 
-Install `Battles_of_Prince_of_Persia_v0.1.3.apk` (version code 4) over
+Install `Battles_of_Prince_of_Persia_v0.2.0.apk` (version code 5) over
 the installed app. Keep the existing installation and its private game data.
 For a first install, choose the matching AB2P file once. The app verifies its
 size and SHA-256 before starting the game.
@@ -32,7 +32,7 @@ If playback runs dry, the restart threshold is now about 188 ms of buffered
 audio. This measures audio content, not the wall time to produce it.
 
 The app retains the adaptive cover icon and installed version display from
-0.1.2. See [packaging checks](validation/v0.1.3/packaging-checks.json).
+0.1.2. See [packaging checks](validation/v0.2.0/packaging-checks.json).
 
 The runtime log records five-second audio and timing summaries. Tap
 **MENU → Export runtime log** to export it after reproducing a problem.
@@ -49,16 +49,29 @@ The game's initial loading and later mission-loading screens can take time.
 
 ## Foldable display and controls
 
-Big-screen mode defaults on. Both screens retain the DS 4:3 shape. On the
-open display, the D-pad, A/B/X/Y, L/R, START and SELECT sit in black margins
-beside the bottom touchscreen. Narrow cover displays put controls below
-the screens. Folding, rotation, density changes and window resizing update
-the layout without restarting the game. Resizing releases held contacts.
+Touch controls are on by default. The lower screen gets extra space on the
+open display. Both panels keep their 4:3 shape. On a wide landscape display,
+the information screen sits to the left. The larger play area scales the
+original pixels. It does not extend the field of view.
 
-The lower display accepts stylus taps and drags; button contacts can be held
-at the same time. A small, faint `finalfade1` credit stays outside the game.
-Tap **MENU**, or press Android Back, to toggle the saved display mode, quick
-save/load, export the game save or runtime log, or exit.
+| What you want to do | Touch control |
+| --- | --- |
+| Navigate, deploy or issue an order | Tap or drag on the play area. Use the game's confirmation and cancel icons. |
+| Read or play a card | Tap to select. Drag to Give Orders, Preview Effect or Play Effect when available. |
+| Scroll the map | At normal zoom, put two fingers down together and drag. Hold the offset to keep scrolling. |
+| Scroll one-handed | Tap Pan, then hold in the desired direction away from center. Tap Pan again to finish. |
+| Check terrain or unit details | Hold still for 440 ms, or enable Inspect and tap. |
+| Cycle movement, command or missile ranges | Leave Inspect highlighted and tap the same unit again. |
+| Change information pages | Swipe left or right on the information screen. |
+| Select the next ready unit | Tap Next unit when giving orders. |
+| Read small text | Tap the info panel to enlarge. On equal-size screens drag the magnified panel to read it. Tap again to restore. |
+| Magnify the board | Pinch the play area. Two fingers reposition a magnified view. Tap Fit to reset both panels and clear tools. |
+| Save, load, change controls or read help | Tap Menu or use Android Back. |
+
+Turn off the highlighted tool before playing normally. For holding cards
+still, choose **Menu → Use normal holds for cards**. Inspect remains available.
+Select **Menu → Show original DS controls** to restore the full button layout.
+See [the control audit](CONTROLS.md) for game-specific combinations and test limits.
 
 Game saves use an 8,192-byte EEPROM, matching melonDS's AB2P database entry
 (`0x50324241`, type 2). Quick saves store the full core state separately.
@@ -100,7 +113,7 @@ python3 tools/assemble_update.py \
   --baseline /path/to/Battles_of_Prince_of_Persia_v0.1.1_audio.apk \
   --runtime build/runtime --launcher build/launcher-unsigned.apk \
   --apksigner-jar "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" \
-  --output dist/Battles_of_Prince_of_Persia_v0.1.3.apk
+  --output dist/Battles_of_Prince_of_Persia_v0.2.0.apk
 ```
 
 ## Rebuild

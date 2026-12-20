@@ -1,6 +1,25 @@
 # Battles of Prince of Persia for Android
 
-## Status on December 19, 2026
+## Android 0.2.0
+
+Touch mode is the new default. See the [control audit](CONTROLS.md),
+[host checks](validation/v0.2.0/host-tests.txt) and
+[signed package record](validation/v0.2.0/packaging-checks.json).
+The update retains the app ID, prior signing certificate and quick-save
+identity. It changes the manifest, Java launcher and native game library.
+
+On the first board the new two-finger gesture moved the map. An upper
+swipe switched objectives to the minimap. Inspect showed the Prince's
+stats, then movement and command ranges and terrain information.
+Deployment moved a unit to a different highlighted square. Selecting the
+three-order card changed the upper description. Dropping it in Give Orders
+returned to the board with three orders. Tapping the Prince advanced the
+target prompt. Cancelling, cycling ready units, changing facing and
+confirming movement worked. The tutorial reported the unit was used.
+The replay used desktop core states and generated touch samples.
+Physical Android verification and later missions remain open.
+
+## Previous release 0.1.3
 
 **0.1.3 addresses failed quick saves and occasional audio gaps.** The Razr
 Fold session loaded the 8,192-byte cartridge save. All three quick-save
@@ -43,10 +62,14 @@ and keeps the same frame rate and input logic.
 
 ## Next device check
 
-Install over 0.1.2. During a mission, use **Quick save**, move a unit,
-then use **Load quick save** and confirm the previous position returns.
-Check the same quick save after closing and reopening the app. Listen for
-cuts while moving the map and during battle.
+Install 0.2.0 over the existing installation. Open **Menu → Touch guide**.
+Pan, inspect the same unit twice and cycle ready units. Verify that tapping
+the upper screen and then folding or unfolding releases the previous input.
+Try dragging a card with normal holds enabled. Use **Menu → Show original
+DS controls** if a prompt behaves unexpectedly. During a mission, use
+**Quick save**, move a unit, then choose **Load quick save**. Check the
+position again after closing and reopening the app. Listen for audio cuts
+during scrolling and combat.
 If audio breaks up, use **MENU → Export runtime log** before relaunching.
 The log is replaced on launch. Compare five-second `[mobile-audio]` lines
 around the incident. Rising `empty_pulls` with a low `queued_ms` indicates

@@ -1,0 +1,11 @@
+Audio scheduling-stall, large-pull, refill, and bounded-drawing checks passed.
+Stereo splice, ring wrap and refill bounds passed. Synthetic short pulls 87 unadjusted, 0 adjusted.
+87 mobile layout/input checks passed
+Touch layout, gesture timing, range cycling, zoom coordinates and interruption checks passed.
+SDL mobile input integration checks passed.
+Control-cache rendering, press/release, game-pixel, reset, and inset checks passed.
+Saved state slot 1
+Loaded state slot 1
+Saved state slot 1
+Loaded state slot 1
+Both CPUs restored. Slot 1 replacement verified.
