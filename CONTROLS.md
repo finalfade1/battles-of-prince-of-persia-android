@@ -1,4 +1,4 @@
-# Touch controls for Battles of Prince of Persia 0.2.2
+# Touch controls for Battles of Prince of Persia 0.2.3
 
 ## How to play
 

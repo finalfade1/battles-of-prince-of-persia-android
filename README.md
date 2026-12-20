@@ -14,10 +14,15 @@ Keep this repository private. The translated game code is specific to AB2P.
 
 ## Install and play
 
-Install `Battles_of_Prince_of_Persia_v0.2.2.apk` (version code 7) over
+Install `Battles_of_Prince_of_Persia_v0.2.3.apk` (version code 8) over
 the installed app. Keep the existing installation and its private game data.
 For a first install, choose the matching AB2P file once. The app verifies its
 size and SHA-256 before starting the game.
+
+Version 0.2.3 corrects the alternating brightness visible on the battlefield.
+The renderer displays matching five-bit colors at a consistent brightness
+on both screens. This happens automatically, including after a quick load.
+Your chosen screen size, touch settings and save paths stay the same.
 
 **MENU → Quick save** writes slot 1. Each successful save replaces the previous
 quick save. **MENU → Load quick save** restores the same slot, including after
@@ -32,7 +37,7 @@ If playback runs dry, the restart threshold is now about 188 ms of buffered
 audio. This measures audio content, not the wall time to produce it.
 
 The app retains the adaptive cover icon and installed version display from
-0.1.2. See [packaging checks](validation/v0.2.2/packaging-checks.json).
+0.1.2. See [packaging checks](validation/v0.2.3/packaging-checks.json).
 
 The runtime log records five-second audio and timing summaries. Tap
 **MENU → Export runtime log** to export it after reproducing a problem.
@@ -124,7 +129,7 @@ python3 tools/assemble_update.py \
   --baseline /path/to/Battles_of_Prince_of_Persia_v0.1.1_audio.apk \
   --runtime build/runtime --launcher build/launcher-unsigned.apk \
   --apksigner-jar "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" \
-  --output dist/Battles_of_Prince_of_Persia_v0.2.2.apk
+  --output dist/Battles_of_Prince_of_Persia_v0.2.3.apk
 ```
 
 ## Rebuild
@@ -140,7 +145,8 @@ bash tools/test_host.sh
 bash tools/test_save.sh
 ```
 
-Unpacking applies `patches/mobile-013.patch` on top of the archived Android sources. The generated and vendor trees are
+Unpacking applies `patches/mobile-013.patch` and then `patches/mobile-023.patch`
+on top of the archived Android sources. The generated and vendor trees are
 ignored by Git. Record future changes to those trees in patches and refresh the
 source archives and hashes before committing. The raw captures, personal states,
 cartridge, APK and credentials stay in the separate original checkpoint or in

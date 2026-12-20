@@ -1,0 +1,40 @@
+{
+  "frames": 48,
+  "screen_samples": 4718592,
+  "rgb555_mismatches": 0,
+  "method": "SDL software readback of the centers of every DS pixel, cycling the five presets across 48 consecutive deployment frames",
+  "top": {
+    "static_pixel_pairs": 2303691,
+    "before": {
+      "static_pixel_changes": 2303187,
+      "mean_absolute_channel_change_on_static_pixels": 3.9786,
+      "mean_absolute_channel_change_all_pixels": 3.9927,
+      "mean_even_odd_frame_difference": 3.9762,
+      "changed_pixels_first_pair": 49140
+    },
+    "after": {
+      "static_pixel_changes": 0,
+      "mean_absolute_channel_change_on_static_pixels": 0.0,
+      "mean_absolute_channel_change_all_pixels": 0.0231,
+      "mean_even_odd_frame_difference": 0.0,
+      "changed_pixels_first_pair": 0
+    }
+  },
+  "bottom": {
+    "static_pixel_pairs": 2306931,
+    "before": {
+      "static_pixel_changes": 2288867,
+      "mean_absolute_channel_change_on_static_pixels": 3.8193,
+      "mean_absolute_channel_change_all_pixels": 3.8923,
+      "mean_even_odd_frame_difference": 3.8208,
+      "changed_pixels_first_pair": 48747
+    },
+    "after": {
+      "static_pixel_changes": 0,
+      "mean_absolute_channel_change_on_static_pixels": 0.0,
+      "mean_absolute_channel_change_all_pixels": 0.0782,
+      "mean_even_odd_frame_difference": 0.0023,
+      "changed_pixels_first_pair": 97
+    }
+  }
+}

@@ -1,5 +1,31 @@
 # Battles of Prince of Persia for Android
 
+## Android 0.2.3
+
+At deployment, the upper and lower panels pulsed in opposite directions.
+The effect was present in 48 consecutive source frames before Android scaling.
+A stationary upper-panel pixel alternated between RGB (239, 215, 134)
+and (235, 211, 130). Both have the same high five bits in each channel.
+The supplied phone log also showed 622 skipped draws and 12 empty audio
+pulls by the last sample. Timing counters alone cannot identify changes in
+brightness. This update leaves the audio and pacing policy unchanged.
+
+For the native 256 × 192 panels, the upload step now expands each five-bit
+channel to the full display range. Both encodings give the same result.
+The tradeoff is that changes confined to the sixth bit of a channel are
+lost, including intermediate shades in some gradients. Frames are processed
+individually, with no blending or changes to game memory, touch or saves.
+
+[Desktop readback](validation/v0.2.3/readback.json) sampled both panels at
+every source pixel center while cycling through all five presets. The first
+pair had 49,140 changed upper pixels and 48,747 changed lower pixels before
+correction. Afterward the counts were zero and 97. Across all 48 frames,
+every source change visible at five bits per channel was retained, and all
+pairs with matching five-bit colors displayed identically. The SDL software
+renderer cannot confirm actual Razr Fold display behavior.
+See [host tests](validation/v0.2.3/host-tests.txt) and the
+[signed package record](validation/v0.2.3/packaging-checks.json).
+
 ## Android 0.2.2
 
 The player confirmed 0.2.1 was working on the Razr Fold. Standard keeps
@@ -106,11 +132,10 @@ and keeps the same frame rate and input logic.
 
 ## Next device check
 
-Install 0.2.2 over the existing installation. Open **Menu → Screen size**
-and check that Standard is selected. Try Maximum bottom and Equal screens
-on the same mission. Tap a unit near an edge and verify the correct square
-responds. Enlarge the upper panel and tap Fit. Confirm the chosen split
-comes back. Fold and unfold, then relaunch and check the selected row.
+Install 0.2.3 over the existing installation. Leave a battlefield stationary
+for ten seconds and watch the upper parchment and lower grass. Pan across
+the map and check for trails or jumps. Confirm that the preferred size
+is still selected after loading a quick save.
 
 If audio breaks up, use **MENU → Export runtime log** before relaunching.
 The log is replaced on launch. Compare five-second `[mobile-audio]` lines
