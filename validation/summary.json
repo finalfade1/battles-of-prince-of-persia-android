@@ -8,12 +8,12 @@
   "phone_install_sound_fold_test": "0.1.1-audio playback confirmed on Razr Fold. Physical fold transitions pending.",
   "final_native_bank_count": 73,
   "final_bank_set_campaign_continuation": "passed: D-pad plus stylus scrolled the board, save succeeded, no terminal halt",
-  "latest_version": "0.1.1-audio",
+  "latest_version": "0.1.2",
   "original_phone_audio": "User reports extremely choppy sound on 0.1.0",
   "audio_policy_tests": "Passed: 120 ms scheduling stall, large callback pulls, bounded refill and drawing relief",
   "control_cache_tests": "Passed: stable frames, press/release, preserved game pixels, render reset and inset change",
-  "latest_phone_audio": "Smooth on Razr Fold, confirmed by user on 2026-12-19",
-  "latest_packaging": "audio-v0.1.1/packaging-checks.json",
+  "latest_phone_audio": "Smooth on 0.1.1-audio per Razr Fold test. 0.1.2 uses the same native code and awaits device testing.",
+  "latest_packaging": "v0.1.2/packaging-checks.json",
   "additional_gameplay_runs": 0,
   "working_baseline": "0.1.1-audio"
 }

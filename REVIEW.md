@@ -2,7 +2,7 @@
 
 ## Status on December 19, 2026
 
-**0.1.1-audio is the working baseline.** The user confirmed smooth audio
+**0.1.2 is ready for phone testing.** The icon update retains the verified native libraries from 0.1.1-audio. The user confirmed smooth audio
 on the Razr Fold after severe stuttering on 0.1.0. Preserve these audio settings.
 The October 10 checkpoint records one campaign session. Prioritize save
 recovery, fold transitions and continued campaign testing next.
@@ -13,7 +13,7 @@ recovery, fold transitions and continued campaign testing next.
 | Progress | Earlier host session reached language selection, campaign, mission selection, tutorial and first board. The map scrolled during D-pad and stylus input. A core state was saved. | No complete campaign or multiplayer session. That state write does not establish that battery saves survive a phone restart. |
 | Controls | Recompiled and passed 87 layout/input checks, SDL multitouch integration and the cached control rendering tests. | Verify physical folding, cover-screen transitions and resume while holding controls. |
 | Sound | Recompiled and passed synthetic scheduling stall, large callback, refill and bounded drawing checks. | The user confirmed smooth playback on the Razr Fold. Latency and long sessions remain unmeasured. |
-| Artifact | Both archived copies of the APK match the SHA-256 in provenance.json. The native library matches too. Checked ZIP integrity, main library load alignment, JNI exports and certificate fingerprint. | The original packaging report records APK v3 signature verification. No fresh Android build or device run was performed in this review. |
+| Artifact | Both archived copies of the APK match the SHA-256 in provenance.json. The native library matches too. Checked ZIP integrity, main library load alignment, JNI exports and certificate fingerprint. | The rebuilt 0.1.2 launcher passed packaging and APK v3 signature checks. Device testing is pending. |
 
 ## Findings in priority order
 
@@ -30,16 +30,15 @@ recovery, fold transitions and continued campaign testing next.
    underruns can raise it to about a second and it does not decay during the
    session. Listen for delayed effects as well as gaps. The player may skip up
    to two consecutive display draws to protect sound while continuing simulation.
-4. **Correct the version label in the next APK.** SetupActivity hardcodes
-   0.1.0 while the manifest says 0.1.1-audio (code 2). Read the installed
-   version from the package manager. The launcher source is preserved here.
+4. **Version label fixed in 0.1.2.** The setup screen previously displayed
+   0.1.0 even on the audio update. It now reads the installed package version.
 5. **Check save recovery.** The menu can export the 8 KiB game save but has
    no corresponding import action. Quick saves are separate. Do not uninstall
    the app to troubleshoot an update.
 
 ## Next device check
 
-On the working build, export a game save, check an ordinary save after
+Export a save before updating, then check the cover icon and an ordinary save after
 a restart and test quick-load separately. Fold and reopen during a mission,
 then check the controls, stylus alignment and audio after resume.
 If audio breaks up, use **MENU → Export runtime log** before relaunching.

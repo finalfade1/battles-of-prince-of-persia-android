@@ -14,7 +14,13 @@ Keep this repository private. The translated game code is specific to AB2P.
 
 ## Install and play
 
-Install the separately stored `Battles_of_Prince_of_Persia_v0.1.1_audio.apk` on an arm64 phone
+Version 0.1.2 (code 3) uses the supplied cover as an adaptive icon. The setup
+screen reads the installed version. The native game and SDL libraries are
+identical to the 0.1.1 audio build. The update uses the original certificate.
+Install over the previous version to retain game data. Do not uninstall.
+See [verification results](validation/v0.1.2/packaging-checks.json).
+
+Install the separately stored `Battles_of_Prince_of_Persia_v0.1.2.apk` on an arm64 phone
 running Android 9 or later. Choose the supplied `.nds` file once. The import
 checks its size and SHA-256, stores it privately, and immediately starts the
 game. Later app launches open the game directly.
@@ -85,6 +91,24 @@ Version 0.1.0 installed and played with severe audio stutter. Version
 fold transitions, sustained play and save recovery separately. Original
 packaging reports reflect the earlier build date. See `validation/summary.json`
 for the latest device feedback.
+
+## Launcher-only updates
+
+The launcher workflow builds an unsigned Android shell. To run the same step
+locally with Android SDK 35, Build Tools 35.0.0, JDK 17 and the SDK root in
+`ANDROID_HOME`, run `bash tools/build_launcher.sh`. Use the original private
+signing environment described below. Assemble the installable update locally.
+
+```sh
+python3 tools/assemble_update.py \
+  --baseline /path/to/Battles_of_Prince_of_Persia_v0.1.1_audio.apk \
+  --launcher build/launcher-unsigned.apk \
+  --apksigner-jar "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" \
+  --output dist/Battles_of_Prince_of_Persia_v0.1.2.apk
+```
+
+The original runtime version in build.sh and provenance.json identifies the
+unchanged native baseline. See the versioned report above for this APK.
 
 ## Rebuild
 
