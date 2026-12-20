@@ -5,15 +5,16 @@
   "layout_input_checks": 87,
   "sdl_mobile_input_check": "passed",
   "android_signature": "passed",
-  "phone_install_sound_fold_test": "0.1.1-audio playback confirmed on Razr Fold. Physical fold transitions pending.",
+  "phone_install_sound_fold_test": "Razr Fold 0.1.2 ran successfully. Physical fold transitions unconfirmed.",
   "final_native_bank_count": 73,
   "final_bank_set_campaign_continuation": "passed: D-pad plus stylus scrolled the board, save succeeded, no terminal halt",
-  "latest_version": "0.1.2",
+  "latest_version": "0.1.3",
   "original_phone_audio": "User reports extremely choppy sound on 0.1.0",
-  "audio_policy_tests": "Passed: 120 ms scheduling stall, large callback pulls, bounded refill and drawing relief",
+  "audio_policy_tests": "Synthetic slow producer had zero short pulls over 320 callbacks with overlap. No live gameplay claim.",
   "control_cache_tests": "Passed: stable frames, press/release, preserved game pixels, render reset and inset change",
-  "latest_phone_audio": "Smooth on 0.1.1-audio per Razr Fold test. 0.1.2 uses the same native code and awaits device testing.",
-  "latest_packaging": "v0.1.2/packaging-checks.json",
+  "latest_phone_audio": "0.1.2 played well with minor cuts. 0.1.3 device test pending.",
+  "latest_packaging": "v0.1.3/packaging-checks.json",
   "additional_gameplay_runs": 0,
-  "working_baseline": "0.1.1-audio"
+  "working_baseline": "0.1.1-audio",
+  "quick_save": "Slot 0 rejected three times on 0.1.2. Slot 1 creation, replacement and restore passed on host with simulated device data."
 }

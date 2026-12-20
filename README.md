@@ -14,34 +14,29 @@ Keep this repository private. The translated game code is specific to AB2P.
 
 ## Install and play
 
-Version 0.1.2 (code 3) uses the supplied cover as an adaptive icon. The setup
-screen reads the installed version. The native game and SDL libraries are
-identical to the 0.1.1 audio build. The update uses the original certificate.
-Install over the previous version to retain game data. Do not uninstall.
-See [verification results](validation/v0.1.2/packaging-checks.json).
+Install `Battles_of_Prince_of_Persia_v0.1.3.apk` (version code 4) over
+the installed app. Keep the existing installation and its private game data.
+For a first install, choose the matching AB2P file once. The app verifies its
+size and SHA-256 before starting the game.
 
-Install the separately stored `Battles_of_Prince_of_Persia_v0.1.2.apk` on an arm64 phone
-running Android 9 or later. Choose the supplied `.nds` file once. The import
-checks its size and SHA-256, stores it privately, and immediately starts the
-game. Later app launches open the game directly.
+**MENU → Quick save** writes slot 1. Each successful save replaces the previous
+quick save. **MENU → Load quick save** restores the same slot, including after
+a restart. The ordinary cartridge save is separate. On 0.1.2, slot 0 was
+rejected before it could write a snapshot, so those attempts cannot be loaded.
 
-Version 0.1.1 is an audio update for the user's report of extremely choppy
-sound in 0.1.0. Install over the existing app to retain its imported game,
-game saves, quick saves and display preference.
+Version 0.1.3 also changes Android audio recovery. With the reported 1,024-frame
+callbacks, the target starts at roughly 250 ms and tops out at 375 ms. When
+the queue runs low, the callback overlaps similar sections of the stereo
+waveform to bridge short shortages. Healthy queues still copy samples directly.
+If playback runs dry, the restart threshold is now about 188 ms of buffered
+audio. This measures audio content, not the wall time to produce it.
 
-The Android audio queue now keeps about 250 ms in steady state, or four
-complete output callbacks when the device uses larger blocks. Pause/resume
-and state-load refills use a larger reserve. An underrun pauses playback,
-raises the bounded reserve, and refills before resuming. The game feeds
-audio before drawing and performs its pacing sleep after drawing. When
-the queue is low, it skips at most two drawing passes in succession while
-continuing every guest frame and input sample. Healthy queues display every
-frame. The control artwork is cached until held buttons or layout change.
+The app retains the adaptive cover icon and installed version display from
+0.1.2. See [packaging checks](validation/v0.1.3/packaging-checks.json).
 
 The runtime log records five-second audio and timing summaries. Tap
 **MENU → Export runtime log** to export it after reproducing a problem.
-These changes passed host buffer-policy and production SDL rendering/input
-checks. On December 19, 2026, the user confirmed smooth audio on the Razr Fold.
+The log is replaced on the next launch. Export it during the affected session.
 
 The expected image is 33,554,432 bytes:
 
@@ -86,43 +81,42 @@ inset changes. The presentation harness rendered the actual DS frame at
 
 The APK's signature, launcher, arm64 libraries, required JNI exports and
 16 KiB ELF alignment are checked during packaging.
-Version 0.1.0 installed and played with severe audio stutter. Version
-**0.1.1-audio** is now the working baseline on the Razr Fold. Verify
-fold transitions, sustained play and save recovery separately. Original
-packaging reports reflect the earlier build date. See `validation/summary.json`
-for the latest device feedback.
+The Razr Fold played 0.1.2 well overall, but quick saves failed and there
+were intermittent audio cuts. The 0.1.3 tests use the real serializer with
+synthetic device state and simulated audio data. Confirm the change on the
+phone before relying on quick saves. See `validation/summary.json`.
 
-## Launcher-only updates
+## Assemble separate builds
 
-The launcher workflow builds an unsigned Android shell. To run the same step
-locally with Android SDK 35, Build Tools 35.0.0, JDK 17 and the SDK root in
-`ANDROID_HOME`, run `bash tools/build_launcher.sh`. Use the original private
-signing environment described below. Assemble the installable update locally.
+The launcher and arm64 workflows compile separate unsigned components. Download
+the two matching artifacts, extract the launcher to `build/` and the native
+libraries plus build ID header to `build/runtime/`. Use the original private
+signing environment described below. The signed 0.1.1 baseline is used to
+check the certificate, asset data and library inventory. The new engine comes
+from the arm64 workflow.
 
 ```sh
 python3 tools/assemble_update.py \
   --baseline /path/to/Battles_of_Prince_of_Persia_v0.1.1_audio.apk \
-  --launcher build/launcher-unsigned.apk \
+  --runtime build/runtime --launcher build/launcher-unsigned.apk \
   --apksigner-jar "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" \
-  --output dist/Battles_of_Prince_of_Persia_v0.1.2.apk
+  --output dist/Battles_of_Prince_of_Persia_v0.1.3.apk
 ```
-
-The original runtime version in build.sh and provenance.json identifies the
-unchanged native baseline. See the versioned report above for this APK.
 
 ## Rebuild
 
 The Android launcher, native controls, audio policy, patch and tests are tracked
 as ordinary files. The generated C sources and patched dependencies are in
 two checksummed archives under `sources/`. Use Linux with Bash, GNU tar,
-XZ, Python 3.11+, a C++17 compiler and the SDL2 runtime for the host tests.
+XZ, patch, Python 3.11+, a C++20 compiler and the SDL2 runtime for the host tests.
 
 ```sh
 bash tools/unpack.sh
 bash tools/test_host.sh
+bash tools/test_save.sh
 ```
 
-Unpacking preserves existing directories. The generated and vendor trees are
+Unpacking applies `patches/mobile-013.patch` on top of the archived Android sources. The generated and vendor trees are
 ignored by Git. Record future changes to those trees in patches and refresh the
 source archives and hashes before committing. The raw captures, personal states,
 cartridge, APK and credentials stay in the separate original checkpoint or in

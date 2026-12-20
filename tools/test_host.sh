@@ -4,9 +4,9 @@ cd "$(dirname "$0")/.."
 if [[ ! -d vendor ]]; then bash tools/unpack.sh; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-for name in audio layout frontend render_cache; do
+for name in audio stretch layout frontend render_cache; do
     flags=()
-    if [[ $name != audio ]]; then flags+=(native/mobile_layout.cpp); fi
+    if [[ $name != audio && $name != stretch ]]; then flags+=(native/mobile_layout.cpp); fi
     if [[ $name == frontend || $name == render_cache ]]; then
         flags+=(-Ivendor/SDL/include -Ivendor/ndsrecomp/runner/src native/mobile_frontend.cpp -pthread -l:libSDL2-2.0.so.0)
     fi
