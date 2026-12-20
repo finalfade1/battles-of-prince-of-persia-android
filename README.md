@@ -35,7 +35,7 @@ frame. The control artwork is cached until held buttons or layout change.
 The runtime log records five-second audio and timing summaries. Tap
 **MENU → Export runtime log** to export it after reproducing a problem.
 These changes passed host buffer-policy and production SDL rendering/input
-checks. Audible playback on the phone still needs the user's test.
+checks. On December 19, 2026, the user confirmed smooth audio on the Razr Fold.
 
 The expected image is 33,554,432 bytes:
 
@@ -79,12 +79,12 @@ inset changes. The presentation harness rendered the actual DS frame at
 2232×2484 and 1080×2520. These are host layout previews, not phone screenshots.
 
 The APK's signature, launcher, arm64 libraries, required JNI exports and
-16 KiB ELF alignment are checked during packaging. No Android device is
-connected here. Installation, audible output, physical folding and sustained
-performance still require the user's phone test. The user confirmed that
-0.1.0 installed and played, but reported extremely choppy audio. The 0.1.1
-audio update has not yet been played on the phone. A successfully compiled
-and signed APK alone does not establish device compatibility.
+16 KiB ELF alignment are checked during packaging.
+Version 0.1.0 installed and played with severe audio stutter. Version
+**0.1.1-audio** is now the working baseline on the Razr Fold. Verify
+fold transitions, sustained play and save recovery separately. Original
+packaging reports reflect the earlier build date. See `validation/summary.json`
+for the latest device feedback.
 
 ## Rebuild
 

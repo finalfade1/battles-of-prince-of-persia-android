@@ -2,17 +2,17 @@
 
 ## Status on December 19, 2026
 
-Use **0.1.1-audio** as the baseline for the next phone test. The October 10
-checkpoint contains one campaign session. The user reported working gameplay
-with severely choppy sound on 0.1.0. Host tests support the buffering changes
-in 0.1.1, but they cannot confirm audible playback on a Razr Fold.
+**0.1.1-audio is the working baseline.** The user confirmed smooth audio
+on the Razr Fold after severe stuttering on 0.1.0. Preserve these audio settings.
+The October 10 checkpoint records one campaign session. Prioritize save
+recovery, fold transitions and continued campaign testing next.
 
 | Area | Evidence | Limit |
 | --- | --- | --- |
 | Execution | 73 ARM7/ARM9 banks compiled from the EU AB2P game, with a fallback interpreter. All 73 dispatch hashes match the manifest. | The last recorded campaign continuation still used the ARM9 interpreter for 19,314 instructions across 786 entries. This sample does not measure the entire game. |
 | Progress | Earlier host session reached language selection, campaign, mission selection, tutorial and first board. The map scrolled during D-pad and stylus input. A core state was saved. | No complete campaign or multiplayer session. That state write does not establish that battery saves survive a phone restart. |
 | Controls | Recompiled and passed 87 layout/input checks, SDL multitouch integration and the cached control rendering tests. | Verify physical folding, cover-screen transitions and resume while holding controls. |
-| Sound | Recompiled and passed synthetic scheduling stall, large callback, refill and bounded drawing checks. | Device latency, audible gaps and sustained performance remain open. |
+| Sound | Recompiled and passed synthetic scheduling stall, large callback, refill and bounded drawing checks. | The user confirmed smooth playback on the Razr Fold. Latency and long sessions remain unmeasured. |
 | Artifact | Both archived copies of the APK match the SHA-256 in provenance.json. The native library matches too. Checked ZIP integrity, main library load alignment, JNI exports and certificate fingerprint. | The original packaging report records APK v3 signature verification. No fresh Android build or device run was performed in this review. |
 
 ## Findings in priority order
@@ -25,7 +25,7 @@ in 0.1.1, but they cannot confirm audible playback on a Razr Fold.
    unpacked framework beneath a Git checkout could replace `3a57236-dirty` with
    the outer commit. The build limits Git discovery and checks the generated
    header. Confirm an existing quick save loads before relying on a rebuilt APK.
-3. **Measure sound on the phone.** The original reserve was about 63 ms.
+3. **Preserve the working audio settings.** The original reserve was about 63 ms.
    The new target starts around 250 ms for typical small callbacks. Repeated
    underruns can raise it to about a second and it does not decay during the
    session. Listen for delayed effects as well as gaps. The player may skip up
@@ -39,9 +39,9 @@ in 0.1.1, but they cannot confirm audible playback on a Razr Fold.
 
 ## Next device check
 
-Install the original audio APK over the existing app. Check Android App info
-for the installed version. Listen while moving from a menu into a mission,
-then fold, reopen and resume. Check an ordinary in-game save after a restart.
+On the working build, export a game save, check an ordinary save after
+a restart and test quick-load separately. Fold and reopen during a mission,
+then check the controls, stylus alignment and audio after resume.
 If audio breaks up, use **MENU → Export runtime log** before relaunching.
 The log is replaced on launch. Compare five-second `[mobile-audio]` lines
 around the incident. Rising `empty_pulls` with a low `queued_ms` indicates
