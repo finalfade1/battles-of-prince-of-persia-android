@@ -7,6 +7,10 @@
 <p align="center">v0.2.3 &nbsp; · &nbsp; Android 9+ &nbsp; · &nbsp; ARM64 &nbsp; · &nbsp; Offline &nbsp; · &nbsp; Phones and foldables</p>
 
 <p align="center">
+  <a href="https://github.com/finalfade1/battles-of-prince-of-persia-android/releases"><img src="https://raw.githubusercontent.com/finalfade1/battles-of-prince-of-persia-android/apk-stats/downloads.svg" height="26" alt="APK downloads across public releases"></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/finalfade1/battles-of-prince-of-persia-android/releases/download/v0.2.3/Battles_of_Prince_of_Persia_v0.2.3.apk"><img src="docs/download.svg" alt="Download the Android APK, 30.2 MB" width="238"></a>
   &nbsp;
   <a href="https://ko-fi.com/finalfade1"><img src="docs/coffee.svg" alt="Buy FinalFade1 a coffee on Ko-fi" width="184"></a>

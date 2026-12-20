@@ -1,0 +1,89 @@
+name: APK download counter
+
+on:
+  schedule:
+    - cron: '17 3,9,15,21 * * *'
+  release:
+    types: [published]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/apk-downloads.yml']
+
+concurrency: apk-download-counter
+permissions:
+  contents: write
+
+jobs:
+  count:
+    if: github.repository_owner == 'finalfade1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Count public release APKs and refresh the stats branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git init -q -b apk-stats
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # Read only data from the stats branch. Never run code from a release.
+          if git ls-remote --exit-code --heads origin refs/heads/apk-stats; then
+            git fetch --depth=1 origin refs/heads/apk-stats
+            git reset --soft FETCH_HEAD
+            git show HEAD:history.json > history.json
+          else
+            [[ $? == 2 ]] || exit 1
+            echo '[]' > history.json
+          fi
+          gh api "repos/$GITHUB_REPOSITORY" > repo.json
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          python3 - <<'PY'
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          import json
+
+          repo = json.loads(Path('repo.json').read_text())
+          if repo['private']:
+              raise SystemExit('Only public game releases are counted')
+          pages = json.loads(Path('releases.json').read_text())
+          assets = {
+              str(a['id']): a['download_count']
+              for page in pages for release in page if not release['draft']
+              for a in release['assets']
+              if a['state'] == 'uploaded' and a['name'].lower().endswith('.apk')
+          }
+          if not assets:
+              raise SystemExit('No published APK found. Leaving the existing counter intact.')
+          total = sum(assets.values())
+          now = datetime.now(timezone.utc).replace(microsecond=0)
+          path = Path('history.json')
+          history = [r for r in json.loads(path.read_text())
+                     if datetime.fromisoformat(r['utc']) >= now - timedelta(days=21)]
+          history.append(dict(utc=now.isoformat(), downloads=total, assets=assets,
+                              stars=repo['stargazers_count'], forks=repo['forks_count']))
+          path.write_text('[\n' + ',\n'.join(map(json.dumps, history)) + '\n]\n')
+
+          value = f'{total:,}'
+          right = max(44, len(value) * 9 + 18)
+          w = 142 + right
+          dark, accent = ('#29201e', '#f8cb72') if 'persia' in repo['name'] else ('#15253d', '#fde159')
+          Path('downloads.svg').write_text(f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="26" role="img" aria-label="APK downloads: {value}">
+            <title>APK downloads: {value}</title>
+            <rect width="{w}" height="26" rx="6" fill="{dark}"/>
+            <path d="M142 0h{right-6}q6 0 6 6v14q0 6-6 6H142Z" fill="{accent}"/>
+            <g font-family="DejaVu Sans,Arial,sans-serif" font-weight="bold" text-anchor="middle">
+              <text x="71" y="17.5" font-size="12" fill="white">APK downloads</text>
+              <text x="{142 + right/2}" y="17.5" font-size="13" fill="{dark}">{value}</text>
+            </g>
+          </svg>
+          ''')
+          print(f"{value} downloads across {len(assets)} APK assets")
+          PY
+          git add -- history.json downloads.svg
+          git commit -qm 'Refresh APK download totals and rolling history'
+          git push origin HEAD:refs/heads/apk-stats
