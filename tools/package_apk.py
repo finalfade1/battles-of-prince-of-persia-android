@@ -18,7 +18,7 @@ def main():
     p.add_argument('--sdl', type=Path, required=True)
     p.add_argument('--native', type=Path, required=True)
     p.add_argument('--sdl-lib', type=Path, required=True)
-    p.add_argument('--out', type=Path, default=ROOT/'dist/Battles_of_Prince_of_Persia_v0.1.2.apk')
+    p.add_argument('--out', type=Path, default=ROOT/'dist/Battles_of_Prince_of_Persia_v0.1.3.apk')
     args = p.parse_args()
     work = ROOT/'build/package'
     work.mkdir(parents=True, exist_ok=True)

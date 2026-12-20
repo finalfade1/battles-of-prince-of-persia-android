@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.finalfade.bpop" android:versionCode="3" android:versionName="0.1.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.finalfade.bpop" android:versionCode="4" android:versionName="0.1.3">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
     <application android:label="Battles of Prince of Persia" android:icon="@drawable/app_icon" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true">

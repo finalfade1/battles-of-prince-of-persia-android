@@ -1,0 +1,113 @@
+--- a/runner/src/frontend.cpp
++++ b/runner/src/frontend.cpp
+@@ -32,6 +32,8 @@
+ #include "title_patches.h"
+ #if defined(NDS_MOBILE_FRONTEND)
+ #include "mobile_audio.h"
++#include "mobile_quicksave.h"
++#include "mobile_stretch.h"
+ #endif
+ #if defined(NDS_HAVE_COMPUTE_RENDERER)
+ #include "melonds_compute/ComputeHost.h"
+@@ -690,6 +692,10 @@
+ struct AudioQueue {
+ #if !defined(NDS_HAVE_SDL3)
+     std::array<int16_t, kAudioCapacityFrames * 2> samples{};
++#if defined(NDS_MOBILE_FRONTEND)
++    BpopStretch stretch{};
++    std::atomic<uint64_t> extended_frames{0};
++#endif
+     uint32_t read = 0;
+     uint32_t write = 0;
+     uint32_t count = 0;
+@@ -746,6 +752,18 @@
+                previous, requested, std::memory_order_relaxed)) {}
+     const uint32_t take = std::min(requested, queue->count);
+     auto* output = reinterpret_cast<int16_t*>(stream);
++#if defined(NDS_MOBILE_FRONTEND)
++    if (queue->started.load(std::memory_order_relaxed)) {
++        const uint32_t used = queue->stretch.process(queue->samples.data(),
++            kAudioCapacityFrames, queue->read, queue->count, output, requested);
++        if (used) {
++            queue->read = (queue->read + used) % kAudioCapacityFrames;
++            queue->count -= used;
++            queue->extended_frames.fetch_add(requested - used, std::memory_order_relaxed);
++            return;
++        }
++    }
++#endif
+     const uint32_t first = std::min(take, kAudioCapacityFrames - queue->read);
+     std::memcpy(output, queue->samples.data() + queue->read * 2u,
+                 first * kAudioFrameBytes);
+@@ -1049,6 +1067,9 @@
+     (void)queue;
+ #else
+     SDL_LockAudioDevice(device);
++#if defined(NDS_MOBILE_FRONTEND)
++    queue.stretch = {};
++#endif
+     queue.read = 0;
+     queue.write = 0;
+     queue.count = 0;
+@@ -2763,6 +2784,10 @@
+     BpopMobileAudioPolicy mobile_audio(kAudioFrequency, kAudioCapacityFrames);
+     mobile_audio.set_quantum(audio_queue.callback_frames.load(std::memory_order_relaxed));
+     bool mobile_audio_recovering = false;
++    if (bpop_mobile_active()) {
++        audio_start_threshold = mobile_audio.restart_frames();
++        audio_pace_floor = audio_start_threshold;
++    }
+     uint64_t mobile_audio_log_start = SDL_GetPerformanceCounter();
+     uint64_t mobile_log_frames = 0, mobile_log_emu = 0, mobile_log_present = 0;
+     uint64_t mobile_log_underruns = 0;
+@@ -2860,13 +2885,19 @@
+             bpop_mobile_prepare(presentation.renderers[0]);
+             const unsigned request = bpop_mobile_actions();
+             if (request & 3u) {
+-                const NdsSavestateSlotCommand command{
+-                    (request & 1u) ? NdsSavestateSlotAction::Save : NdsSavestateSlotAction::Load, 0u};
++                const auto command = bpop_quick_command(request);
+                 auto result = nds_savestate_slot_execute(options.savestate_directory,
+                     {options.savestate_build_id, options.savestate_rom_sha1}, command);
+                 std::fprintf(stderr, "[mobile-save] %s\n", result.message.c_str());
+                 bpop_mobile_status(result.message.c_str());
+                 if (request & 1u) nds_io_flush_cartridge_save();
++                if (result.success && command.action == NdsSavestateSlotAction::Load) {
++                    blend_cache.valid = false;
++                    ++g_frame_digest_epoch;
++                    bpop_mobile_cancel();
++                    publish_keys();
++                    nds_set_touch(0, 0, false);
++                }
+             }
+             if (bpop_mobile_paused()) {
+                 if (!mobile_was_paused) {
+@@ -3917,7 +3948,7 @@
+                     audio_queue.started.store(false, std::memory_order_relaxed);
+                     audio_started = false;
+                     mobile_audio_recovering = true;
+-                    audio_start_threshold = mobile_audio.restart_frames();
++                    audio_start_threshold = mobile_audio.refill_frames();
+                     audio_pace_floor = audio_start_threshold;
+                     std::fprintf(stderr, "[mobile-audio] refill: queued=%u target=%u restart=%u\n",
+                                  ready, mobile_audio.steady_frames(), audio_start_threshold);
+@@ -4167,7 +4198,7 @@
+             std::fprintf(stderr,
+                 "[mobile-audio] game_fps=%.2f emu_ms=%.2f present_ms=%.2f "
+                 "queued_ms=%.1f target_ms=%.1f callback_frames=%u "
+-                "empty_pulls=%llu (+%llu) skipped_draws=%llu playing=%u\n",
++                "empty_pulls=%llu (+%llu) skipped_draws=%llu extended_frames=%llu playing=%u\n",
+                 frames / elapsed,
+                 frames ? (phase_emu_ticks - mobile_log_emu) * 1000.0 / frequency / frames : 0.0,
+                 frames ? (phase_present_ticks - mobile_log_present) * 1000.0 / frequency / frames : 0.0,
+@@ -4176,7 +4207,9 @@
+                 audio_queue.callback_frames.load(std::memory_order_relaxed),
+                 static_cast<unsigned long long>(current_underruns),
+                 static_cast<unsigned long long>(current_underruns - mobile_log_underruns),
+-                static_cast<unsigned long long>(mobile_audio.skipped()), audio_started ? 1u : 0u);
++                static_cast<unsigned long long>(mobile_audio.skipped()),
++                static_cast<unsigned long long>(audio_queue.extended_frames.load(std::memory_order_relaxed)),
++                audio_started ? 1u : 0u);
+             mobile_audio_log_start = counter;
+             mobile_log_frames = shown_frames;
+             mobile_log_emu = phase_emu_ticks;

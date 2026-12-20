@@ -10,4 +10,7 @@ for name in vendor generated; do
         mv "$tmp/$name" "$name"
     fi
 done
+if ! grep -q "bpop_quick_command(request)" vendor/ndsrecomp/runner/src/frontend.cpp; then
+    patch --batch --forward -d vendor/ndsrecomp -p1 < patches/mobile-013.patch
+fi
 python3 tools/check_sources.py

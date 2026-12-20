@@ -15,18 +15,22 @@ public:
         return std::min(capacity_ / 2, baseline + extra_);
     }
     uint32_t restart_frames() const {
-        return std::min(capacity_ - 8192, steady_frames() * 2);
+        // A resume or state load should not inherit a long prebuffer.
+        return std::min(capacity_ - 8192, std::max(round_up(rate_ / 4), 4 * quantum_));
+    }
+    uint32_t refill_frames() const {
+        return std::min(restart_frames(), std::max(3 * quantum_, round_up(rate_ / 6)));
     }
     // A burst of callbacks counts as one recovery. Raise the reserve by two
-    // output blocks, up to a second, and refill before restarting playback.
+    // output blocks, up to four additional blocks, and refill before restarting playback.
     bool observe_underruns(uint64_t total) {
         const bool changed = total > last_underruns_;
         last_underruns_ = total;
-        if (changed) extra_ = std::min(round_up(rate_), extra_ + quantum_ * 2);
+        if (changed) extra_ = std::min(quantum_ * 4, extra_ + quantum_ * 2);
         return changed;
     }
     bool skip_present(uint32_t queued, bool active) {
-        const bool low = active && queued < steady_frames() / 2;
+        const bool low = active && queued < std::max(quantum_ * 3, steady_frames() / 3);
         if (low && consecutive_skips_ < 2) {
             ++consecutive_skips_;
             ++skipped_;

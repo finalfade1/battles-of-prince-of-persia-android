@@ -21,7 +21,7 @@ int main(){
     BpopMobileAudioPolicy audio(rate);
     require(gaps(2048,1024)>0,"trace must expose the previous small reserve");
     require(gaps(audio.steady_frames(),1024)==0,"120 ms stall must fit the phone reserve");
-    require(audio.restart_frames()>audio.steady_frames(),"resume needs reserve above pacing target");
+    require(audio.restart_frames()==audio.steady_frames(),"resume uses the initial pacing target");
     audio.set_quantum(8192);
     require(gaps(audio.steady_frames(),8192)==0,"large device pulls must fit the reserve");
     require(audio.steady_frames()>=8192*4,"keep several complete large pulls");

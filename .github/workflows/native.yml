@@ -1,0 +1,61 @@
+name: Android arm64 runtime
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'sources/**'
+      - 'patches/**'
+      - 'build.sh'
+      - 'tools/unpack.sh'
+      - '.github/workflows/native.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure Android SDK
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -d "$ANDROID_HOME/ndk/27.1.12297006" ]; then
+            "$sdk" 'ndk;27.1.12297006' > /dev/null
+          fi
+          command -v ninja || sudo apt-get install -y ninja-build
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+          echo "ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
+          echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-35/android.jar" >> "$GITHUB_ENV"
+      - name: Build and check native libraries
+        env:
+          BPOP_NATIVE_ONLY: "1"
+          BUILD_JOBS: "3"
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+        run: |
+          set -eo pipefail
+          bash build.sh > build-log.txt 2>&1 &
+          pid=$!
+          while kill -0 "$pid" 2>/dev/null; do
+            tail -1 build-log.txt
+            sleep 15
+          done
+          wait "$pid" || { tail -100 build-log.txt; exit 1; }
+          mkdir -p out
+          cp -L build/native/libmain.so build/sdl-install/lib/libSDL2.so build/native/generated/nds_build_id.h out/
+          cd out
+          for f in *.so; do
+            readelf -W -l "$f" | grep LOAD
+            readelf -h "$f" | grep AArch64
+          done
+          sha256sum *.so
+          cat nds_build_id.h
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arm64-runtime
+          path: out/
+          retention-days: 2
+          if-no-files-found: error
