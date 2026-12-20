@@ -1,0 +1,27 @@
+{
+  "version": "0.2.1",
+  "version_code": 6,
+  "package": "org.finalfade.bpop",
+  "apk_sha256": "e454680023178a6749559e2676d86162d5b19cf51cf7fc72640f54fbf59b6300",
+  "size_bytes": 30201315,
+  "signature_v3_verified": true,
+  "signer_certificate_sha256": "a8f980486625a02885e0c0ea37aff56ae0bca776abdc730db9aa610cddd3159a",
+  "signer_matches_020": true,
+  "launcher_run": 50585066168,
+  "native_run": 50585066138,
+  "source_commit": "a41b74141b2c4aa8afb1f8653c4138f4c078a920",
+  "unchanged_runtime_id": "3a57236-dirty",
+  "arm64_load_alignment_16k": true,
+  "required_jni_exports": true,
+  "icon_matches_020": true,
+  "changed_payloads": [
+    "AndroidManifest.xml",
+    "classes.dex",
+    "lib/arm64-v8a/libmain.so"
+  ],
+  "library_hashes": {
+    "lib/arm64-v8a/libmain.so": "80e14646d451b19f24deafcb3b972155ece7bbdafcb94e6532892e87101878cd",
+    "lib/arm64-v8a/libSDL2.so": "0d021ae60a7843a37325d4f7fdc52b5dedb7d13a1888427fbdff8d1271dcdf9e"
+  },
+  "device_test": "pending"
+}

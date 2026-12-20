@@ -1,4 +1,4 @@
-# Touch controls for Battles of Prince of Persia 0.2.0
+# Touch controls for Battles of Prince of Persia 0.2.1
 
 ## How to play
 
@@ -6,6 +6,13 @@ Start with both Pan and Inspect unlit. Touch the lower screen to make
 selections. The upper panel displays the game's own information and battle
 animations. Its gestures control the Android view or send page changes.
 On a wide display these panels sit side by side, with play on the right.
+
+The **Touch** message follows the active tutorial page. For example, when
+the game asks for Left or Right on the Control Pad, swipe the upper panel.
+When the game teaches the shoulder buttons, use Inspect and tap the map.
+There is no extra confirmation. Use **Menu → Hide tutorial touch hints** or
+**Menu → Show tutorial touch hints** to change the saved setting. The
+original DS control layout always hides these messages.
 
 | Game situation | Action in touch mode | Input sent to the game |
 | --- | --- | --- |

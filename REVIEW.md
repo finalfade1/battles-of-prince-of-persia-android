@@ -1,5 +1,30 @@
 # Battles of Prince of Persia for Android
 
+## Android 0.2.1
+
+On the 2232 × 2484 portrait test layout at 3× density with no cutout,
+the upper screen grew from 857 × 643 to 968 × 726. The battlefield went
+from 2047 × 1536 to 1936 × 1452. Both retain the original proportions.
+On the 1080 × 2520 cover layout both screens already use the available
+width. The hint occupies free space beside or above the game. Its
+appearance and dismissal leave the touch coordinates in place.
+
+The AB2P reader checks the active lesson panel and line position on the
+game thread. Android receives a lesson/page number and safe display bounds.
+The reader resolves the panel again after a state load. It does not modify
+the game or save data. The messages are in English. Other languages can
+break pages at different lines and have not been checked.
+
+[Host tests](validation/v0.2.1/host-tests.txt) cover message availability
+on 116 English pages across 37 lessons, invalid pointers, panel dismissal,
+1,922 layouts, gestures, audio and save replacement. A separate desktop
+campaign replay ran 3,452 frames. All 65 captured game images matched the
+0.2.0 references byte for byte. The reader tracked information pages,
+inspection, deployment, orders, movement and facing, and cleared between
+lessons. This comparison covers the underlying game images. The Android
+overlay still needs a physical device check. See the
+[signed package record](validation/v0.2.1/packaging-checks.json).
+
 ## Android 0.2.0
 
 Touch mode is the new default. See the [control audit](CONTROLS.md),
@@ -62,7 +87,11 @@ and keeps the same frame rate and input logic.
 
 ## Next device check
 
-Install 0.2.0 over the existing installation. Open **Menu → Touch guide**.
+Install 0.2.1 over the existing installation. At the Left/Right lesson,
+check that the hint suggests an upper-screen swipe. Try it, then advance
+to Inspect. Confirm that the hint changes, disappears after the lesson,
+and stays clear of both screens when folding. Try hiding and restoring
+touch hints through Menu. Open **Menu → Touch guide**.
 Pan, inspect the same unit twice and cycle ready units. Verify that tapping
 the upper screen and then folding or unfolding releases the previous input.
 Try dragging a card with normal holds enabled. Use **Menu → Show original

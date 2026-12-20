@@ -14,7 +14,7 @@ Keep this repository private. The translated game code is specific to AB2P.
 
 ## Install and play
 
-Install `Battles_of_Prince_of_Persia_v0.2.0.apk` (version code 5) over
+Install `Battles_of_Prince_of_Persia_v0.2.1.apk` (version code 6) over
 the installed app. Keep the existing installation and its private game data.
 For a first install, choose the matching AB2P file once. The app verifies its
 size and SHA-256 before starting the game.
@@ -32,7 +32,7 @@ If playback runs dry, the restart threshold is now about 188 ms of buffered
 audio. This measures audio content, not the wall time to produce it.
 
 The app retains the adaptive cover icon and installed version display from
-0.1.2. See [packaging checks](validation/v0.2.0/packaging-checks.json).
+0.1.2. See [packaging checks](validation/v0.2.1/packaging-checks.json).
 
 The runtime log records five-second audio and timing summaries. Tap
 **MENU → Export runtime log** to export it after reproducing a problem.
@@ -53,6 +53,12 @@ Touch controls are on by default. The lower screen gets extra space on the
 open display. Both panels keep their 4:3 shape. On a wide landscape display,
 the information screen sits to the left. The larger play area scales the
 original pixels. It does not extend the field of view.
+
+Version 0.2.1 gives the upper panel more space on the unfolded portrait
+display. Tap it to enlarge or restore it. In touch mode, the game's tutorial
+also shows an English touch hint outside the game panels. Advance the lesson
+as usual. The hint follows the page and clears automatically. **Menu → Hide
+tutorial touch hints** turns these messages off until you re-enable them.
 
 | What you want to do | Touch control |
 | --- | --- |
@@ -113,7 +119,7 @@ python3 tools/assemble_update.py \
   --baseline /path/to/Battles_of_Prince_of_Persia_v0.1.1_audio.apk \
   --runtime build/runtime --launcher build/launcher-unsigned.apk \
   --apksigner-jar "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" \
-  --output dist/Battles_of_Prince_of_Persia_v0.2.0.apk
+  --output dist/Battles_of_Prince_of_Persia_v0.2.1.apk
 ```
 
 ## Rebuild
