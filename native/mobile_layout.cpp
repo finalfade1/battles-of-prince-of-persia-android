@@ -27,24 +27,44 @@ Layout make_layout(float width, float height, const Options& options) {
     const Rect area{i.left + pad, i.top + pad, safe_w - 2*pad, safe_h - 2*pad};
     const float gap = std::min(12 * dp, area.h * 0.025f);
     if (options.mode == Mode::Touch || options.mode == Mode::Focus) {
-        // Allocate extra room to the active panel. Never crop either screen to fit.
+        // Use one third for the info panel. Place hints in existing margins
+        // where possible. Keep positions stable as lessons come and go.
         const bool wide = area.w > 1.24f * area.h;
         const float credit = std::min(14 * dp, area.h * .04f);
         const float h = area.h - credit;
-        const float space = wide ? area.w - gap : (h - gap) * 4 / 3;
-        const float limit = wide ? h * 4 / 3 : area.w;
-        const float large = std::min(limit, space * .705f);
-        const float small = std::min(limit, space - large);
-        const float a = options.mode == Mode::Touch ? small : large;
-        const float b = options.mode == Mode::Touch ? large : small;
-        if (wide) {
-            const float x = area.x + (area.w - a - b - gap) / 2;
-            out.top = {x, area.y + (h - a*.75f)/2, a, a*.75f};
-            out.bottom = {x+a+gap, area.y + (h - b*.75f)/2, b, b*.75f};
+        auto place = [&](float extra) {
+            const float height = h - extra;
+            const float space = wide ? area.w-gap : (height-gap)*4/3;
+            const float limit = wide ? height*4/3 : area.w;
+            const float large = std::min(limit, space*2/3);
+            const float small = std::min(limit, space-large);
+            const float a = options.mode == Mode::Touch ? small : large;
+            const float b = options.mode == Mode::Touch ? large : small;
+            if (wide) {
+                const float x = area.x + (area.w - a - b - gap) / 2;
+                out.top = {x, area.y + (height - a*.75f)/2, a, a*.75f};
+                out.bottom = {x+a+gap, area.y + (height - b*.75f)/2, b, b*.75f};
+            } else {
+                const float y = area.y + (height - (a+b)*.75f - gap)/2;
+                out.top = {area.x+(area.w-a)/2, y, a, a*.75f};
+                out.bottom = {area.x+(area.w-b)/2, y+a*.75f+gap, b, b*.75f};
+            }
+        };
+        place(0);
+        const Rect side = options.mode==Mode::Touch ? out.top : out.bottom;
+        const float above = side.y-area.y-gap;
+        const float right = area.x+area.w-side.x-side.w-gap;
+        if (!wide && right>=144*dp && side.h>=86*dp) {
+            const float height = std::min(112*dp,side.h);
+            out.hint = {side.x+side.w+gap,side.y+(side.h-height)/2,right,height};
+        } else if (wide && above>=56*dp && side.w>=190*dp) {
+            out.hint = {side.x,area.y,side.w,above};
+        } else if (!wide && out.top.y-area.y-gap>=52*dp) {
+            out.hint = {area.x,area.y,area.w,out.top.y-area.y-gap};
         } else {
-            const float y = area.y + (h - (a+b)*.75f - gap)/2;
-            out.top = {area.x+(area.w-a)/2, y, a, a*.75f};
-            out.bottom = {area.x+(area.w-b)/2, y+a*.75f+gap, b, b*.75f};
+            const float reserve=std::min(58*dp,h*.25f);
+            place(reserve);
+            out.hint={area.x,area.y+h-reserve+gap*.5f,area.w,reserve-gap*.5f};
         }
         const float mark = std::min(area.w, 82*dp);
         out.watermark = {area.x+area.w-mark, area.y+h, mark, credit};

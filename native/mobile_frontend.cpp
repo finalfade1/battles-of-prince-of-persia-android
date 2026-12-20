@@ -11,6 +11,8 @@
 #include <string>
 #if defined(__ANDROID__)
 #include <jni.h>
+#include "state.h"
+#include "mobile_tutorial.h"
 #endif
 
 namespace {
@@ -27,6 +29,25 @@ por::mobile::Layout layout;
 por::mobile::InputRouter router(layout);
 int current_w=0,current_h=0;
 unsigned current_configuration=~0u;
+#if defined(__ANDROID__)
+std::mutex hint_mutex;
+int hint_code=0;
+SDL_Rect hint_bounds{};
+int hint_w=0,hint_h=0;
+void publish_hint() {
+    int code=0;
+    if(touch_layout && !paused.load()){
+        BusRegion ram{};
+        if(bus_get_region("mainram",&ram))
+            code=por::mobile::TutorialReader(ram.ptr,ram.len).read();
+    }
+    std::lock_guard<std::mutex> lock(hint_mutex);
+    hint_code=code;
+    hint_w=current_w;hint_h=current_h;
+    const auto& r=layout.hint;
+    hint_bounds={int(r.x),int(r.y),int(r.w),int(r.h)};
+}
+#endif
 std::mutex status_mutex;
 std::string last_status;
 bool pen_latched=false;
@@ -188,6 +209,9 @@ void bpop_mobile_touch_before_frame(){
     nds_set_touch(pen_x,pen_y,pen_latched && !paused.load());
 }
 void bpop_mobile_frame_done(){
+#if defined(__ANDROID__)
+    publish_hint();
+#endif
     if(touch_layout){gestures.frameDone();gestures.tick(SDL_GetTicks());}
     else if(pen_latched)++pen_frames;
 }
@@ -258,7 +282,13 @@ void bpop_mobile_render(SDL_Renderer* r,SDL_Texture* top,SDL_Texture* bottom){
     if(controls_texture)SDL_RenderCopy(r,controls_texture,nullptr,nullptr);
     else draw_controls(r);
 }
-void bpop_mobile_destroy(){reset_controls_cache();controls_renderer=nullptr;}
+void bpop_mobile_destroy(){
+    reset_controls_cache();controls_renderer=nullptr;
+#if defined(__ANDROID__)
+    std::lock_guard<std::mutex> lock(hint_mutex);
+    hint_code=0;
+#endif
+}
 
 #if defined(__ANDROID__)
 extern "C" JNIEXPORT void JNICALL
@@ -277,6 +307,16 @@ Java_org_finalfade_bpop_GameActivity_nativeCommand(JNIEnv*,jclass,jint command){
         SDL_Event e{};e.type=SDL_USEREVENT;e.user.code=command_base+command;SDL_PushEvent(&e);
     }
     else if(command==5){SDL_Event e{};e.type=SDL_QUIT;SDL_PushEvent(&e);}
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_org_finalfade_bpop_GameActivity_nativeHint(JNIEnv* env,jclass,jintArray bounds){
+    if(!bounds || env->GetArrayLength(bounds)<6 || !touch_mode.load() || paused.load())return 0;
+    std::lock_guard<std::mutex> lock(hint_mutex);
+    if(hint_code){
+        jint box[]={hint_bounds.x,hint_bounds.y,hint_bounds.w,hint_bounds.h,hint_w,hint_h};
+        env->SetIntArrayRegion(bounds,0,6,box);
+    }
+    return hint_code;
 }
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_finalfade_bpop_GameActivity_nativeStatus(JNIEnv* env,jclass){

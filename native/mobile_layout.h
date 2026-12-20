@@ -32,7 +32,7 @@ struct Control {
     bool circle{};
 };
 struct Layout {
-    Rect top, bottom, left_controls, right_controls, watermark;
+    Rect top, bottom, left_controls, right_controls, watermark, hint;
     std::vector<Control> controls;
     Mode mode{Mode::BigScreen};
     const char* watermark_text{"finalfade1"};

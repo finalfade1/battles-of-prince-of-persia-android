@@ -17,7 +17,7 @@ int main(){
         }
     }
     auto l=make_layout(2232,2484,{Mode::Touch,3,{0,156,0,0}});
-    assert(l.bottom.w>2000 && l.bottom.w>2*l.top.w);
+    assert(l.bottom.w>1900 && l.top.w>950 && std::abs(l.bottom.w-2*l.top.w)<.01f);
     auto b=l.bottom,t=l.top;
     auto x=b.x+b.w*128.5f/256,y=b.y+b.h*96.5f/192;
     TouchControls g;

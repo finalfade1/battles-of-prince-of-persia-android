@@ -18,6 +18,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.RelativeLayout;
 import android.widget.Toast;
+import android.widget.TextView;
 import org.libsdl.app.SDLActivity;
 import java.io.File;
 import java.io.FileInputStream;
@@ -39,6 +40,37 @@ public final class GameActivity extends SDLActivity {
     private static native void nativeConfigure(float density, int left, int top, int right, int bottom, boolean big, boolean touch, boolean longInspect);
     private static native void nativeCommand(int command);
     private static native String nativeStatus();
+    private static native int nativeHint(int[] bounds);
+    private TextView hint;
+    private final int[] box = new int[6];
+    private int lastHint;
+    private final Runnable refreshHint = new Runnable() {
+        @Override public void run() {
+            if (!nativeReady || closing || hint==null) return;
+            int code = !menuOpen && touchMode() && prefs.getBoolean("tips",true)
+                    ? nativeHint(box) : 0;
+            // Ignore a stale renderer snapshot while folding or rotating.
+            if (box[4]!=mLayout.getWidth() || box[5]!=mLayout.getHeight() ||
+                    box[2]<dp(70) || box[3]<dp(24)) code=0;
+            if (code!=lastHint) {
+                String message=TouchHints.message(code);
+                hint.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);
+                if (!message.isEmpty()) hint.setText("Touch  ·  "+message);
+                lastHint=code;
+            }
+            if (code>0) {
+                int width=Math.min(dp(460),box[2]);
+                int height=Math.min(dp(112),box[3]);
+                int x=box[0]+(box[2]-width)/2,y=box[1]+(box[3]-height)/2;
+                RelativeLayout.LayoutParams lp=(RelativeLayout.LayoutParams)hint.getLayoutParams();
+                if (lp.leftMargin!=x || lp.topMargin!=y || lp.width!=width || lp.height!=height) {
+                    lp.leftMargin=x;lp.topMargin=y;lp.width=width;lp.height=height;
+                    hint.setLayoutParams(lp);
+                }
+            }
+            handler.postDelayed(this,100);
+        }
+    };
 
     @Override protected String[] getLibraries() { return new String[]{"SDL2", "main"}; }
     @Override protected String[] getArguments() {
@@ -89,6 +121,22 @@ public final class GameActivity extends SDLActivity {
         RelativeLayout.LayoutParams row = new RelativeLayout.LayoutParams(-1, dp(48));
         row.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
         mLayout.addView(toolbar, row);
+        hint = new TextView(this);
+        hint.setVisibility(View.GONE);
+        hint.setGravity(Gravity.CENTER);
+        hint.setClickable(false);
+        hint.setFocusable(false);
+        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        hint.setTextColor(0xffffe4ad);
+        hint.setPadding(dp(9),dp(3),dp(9),dp(3));
+        hint.setIncludeFontPadding(false);
+        hint.setAutoSizeTextTypeUniformWithConfiguration(9,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(dp(12));
+        background.setStroke(dp(1),0xff987238);
+        background.setColor(0xff211c16);
+        hint.setBackground(background);
+        mLayout.addView(hint,new RelativeLayout.LayoutParams(1,1));
         chooseTool(NORMAL);
         mLayout.setOnApplyWindowInsetsListener((v, insets) -> { configure(insets); return insets; });
         mLayout.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> configure(mLayout.getRootWindowInsets()));
@@ -195,12 +243,16 @@ public final class GameActivity extends SDLActivity {
         if (focused && nativeReady && !menuOpen) immersive();
     }
     @Override protected void onPause() {
+        handler.removeCallbacks(refreshHint);
+        if (hint!=null) { hint.setVisibility(View.GONE);lastHint=0; }
         if (nativeReady) { chooseTool(NORMAL); nativeCommand(1); }
         super.onPause();
     }
     @Override protected void onResume() {
         super.onResume();
         if (nativeReady && !menuOpen && !closing) { nativeCommand(0); immersive(); }
+        handler.removeCallbacks(refreshHint);
+        if (nativeReady && !closing) handler.post(refreshHint);
     }
     @Override public void onBackPressed() { showMenu(); }
     private void showMenu() {
@@ -209,12 +261,14 @@ public final class GameActivity extends SDLActivity {
         chooseTool(NORMAL);
         nativeCommand(1);
         boolean big = prefs.getBoolean("big_screen", true);
+        boolean tips = prefs.getBoolean("tips",true);
         boolean touch=touchMode();
         new AlertDialog.Builder(this).setTitle("Battles of Prince of Persia")
             .setItems(new String[]{"Resume", touch ? "Show original DS controls" : "Use touch controls",
                 "Quick save", "Load quick save", "Export game save", "Export runtime log",
                 "Touch guide", touch ? (longInspect() ? "Use normal holds for cards" : "Enable long press to inspect") :
-                (big ? "Move controls below screens" : "Use side controls when wide"), "Exit game"}, (dialog, which) -> {
+                (big ? "Move controls below screens" : "Use side controls when wide"),
+                tips ? "Hide tutorial touch hints" : "Show tutorial touch hints", "Exit game"}, (dialog, which) -> {
                 if (which == 1) {
                     prefs.edit().putBoolean("touch_mode", !touch).apply();
                     configure(mLayout.getRootWindowInsets());
@@ -228,7 +282,9 @@ public final class GameActivity extends SDLActivity {
                     if (touch) prefs.edit().putBoolean("hold_inspect", !longInspect()).apply();
                     else prefs.edit().putBoolean("big_screen", !big).apply();
                     configure(mLayout.getRootWindowInsets());
-                } else if (which == 8) { closing = true; nativeCommand(5); }
+                } else if (which == 8) {
+                    prefs.edit().putBoolean("tips",!tips).apply();
+                } else if (which == 9) { closing = true; nativeCommand(5); }
             }).setOnDismissListener(d -> {
                 if (helpOpen) return;
                 menuOpen = false;
