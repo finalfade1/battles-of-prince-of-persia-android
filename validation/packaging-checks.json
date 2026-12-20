@@ -1,0 +1,18 @@
+{
+  "apk": "Battles_of_Prince_of_Persia_v0.1.0.apk",
+  "jni_exports": "passed",
+  "elf_load_alignment": {
+    "libmain.so": [
+      "0x4000",
+      "0x4000",
+      "0x4000"
+    ],
+    "libSDL2.so": [
+      "0x4000",
+      "0x4000",
+      "0x4000"
+    ]
+  },
+  "complete_rom_or_retail_bios_packaged": false,
+  "android_device_tested": false
+}

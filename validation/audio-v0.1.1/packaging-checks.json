@@ -1,0 +1,21 @@
+{
+  "version": "0.1.1-audio",
+  "package": "org.finalfade.bpop",
+  "version_code": 2,
+  "same_signer_as_0_1_0": true,
+  "signer_certificate_sha256": "a8f980486625a02885e0c0ea37aff56ae0bca776abdc730db9aa610cddd3159a",
+  "signature_verified": true,
+  "zip_integrity": true,
+  "zip_alignment_16k": true,
+  "arm64_elf_alignment_16k": true,
+  "required_jni_symbols": true,
+  "packaged_native_matches_build": true,
+  "no_complete_rom_packaged": true,
+  "bank_count": 73,
+  "unchanged_bank_dispatch_checksums": true,
+  "quick_save_identity": "3a57236-dirty (same as 0.1.0)",
+  "core_serialization_unchanged": true,
+  "apk_sha256": "9bdb43ac4d1796b50aa7dc690d606f08f81f26130a9f4a84da5253e3108e7a29",
+  "native_sha256": "591aea8da1452b36be31093156e2dfc3402406b41664dd3dbefb187c4cae73fa",
+  "phone_audio": "pending user test"
+}

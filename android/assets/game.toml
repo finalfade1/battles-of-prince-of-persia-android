@@ -1,0 +1,16 @@
+[game]
+name = "Battles of Prince of Persia (Europe, AB2P)"
+sha1 = "0479d4a27a41987942ee90dc954d85832f4eac93"
+
+[display]
+screen_layout = "stacked"
+supersampling = 1
+internal_resolution = 1
+frame_interpolation = "off"
+
+[cartridge]
+save_type = "eeprom"
+save_size = 8192
+
+[network]
+enabled = false

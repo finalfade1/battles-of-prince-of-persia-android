@@ -1,0 +1,18 @@
+{
+  "campaign_sessions": 1,
+  "multiplayer_sessions": 0,
+  "host_gameplay": "language/menu/campaign/first board, tutorial touch and map scroll",
+  "layout_input_checks": 87,
+  "sdl_mobile_input_check": "passed",
+  "android_signature": "passed",
+  "phone_install_sound_fold_test": "pending",
+  "final_native_bank_count": 73,
+  "final_bank_set_campaign_continuation": "passed: D-pad plus stylus scrolled the board, save succeeded, no terminal halt",
+  "latest_version": "0.1.1-audio",
+  "original_phone_audio": "User reports extremely choppy sound on 0.1.0",
+  "audio_policy_tests": "Passed: 120 ms scheduling stall, large callback pulls, bounded refill and drawing relief",
+  "control_cache_tests": "Passed: stable frames, press/release, preserved game pixels, render reset and inset change",
+  "latest_phone_audio": "Pending user test",
+  "latest_packaging": "audio-v0.1.1/packaging-checks.json",
+  "additional_gameplay_runs": 0
+}

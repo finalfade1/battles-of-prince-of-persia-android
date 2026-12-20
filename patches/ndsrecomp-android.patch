@@ -1,0 +1,477 @@
+diff --git a/runner/CMakeLists.txt b/runner/CMakeLists.txt
+--- a/runner/CMakeLists.txt
++++ b/runner/CMakeLists.txt
+@@ -209,11 +209,15 @@
+     endforeach()
+     set(TITLE_BANK_SOURCES ${TITLE_BANK_BODIES} ${TITLE_BANK_DISPATCH})
+ endif()
++option(NDS_FREEBIOS_ONLY "Build only the freely licensed direct-boot BIOS banks" OFF)
++set(NDS_RETAIL_BIOS_SOURCES)
++if(NOT NDS_FREEBIOS_ONLY)
++    list(APPEND NDS_RETAIL_BIOS_SOURCES
++        ${GEN}/arm9_bios.c ${GEN}/arm9_bios_dispatch.c
++        ${GEN}/arm7_bios.c ${GEN}/arm7_bios_dispatch.c)
++endif()
+ add_library(nds_banks STATIC
+-    ${GEN}/arm9_bios.c
+-    ${GEN}/arm9_bios_dispatch.c
+-    ${GEN}/arm7_bios.c
+-    ${GEN}/arm7_bios_dispatch.c
++    ${NDS_RETAIL_BIOS_SOURCES}
+     ${GEN}/freebios_arm9.c
+     ${GEN}/freebios_arm9_dispatch.c
+     ${GEN}/freebios_arm7.c
+@@ -407,7 +411,14 @@
+ target_include_directories(nds_armv4t PUBLIC
+     ${NDS_ARM_RECOMP_INCLUDE_DIRS})
+ 
+-add_executable(nds_runner
++function(nds_create_runner)
++    if(ANDROID)
++        add_library(nds_runner SHARED ${ARGN})
++    else()
++        add_executable(nds_runner ${ARGN})
++    endif()
++endfunction()
++nds_create_runner(
+     src/runtime_arm.cpp
+     # Out-of-line runtime_tick / runtime_should_yield / runtime_unwinding for
+     # live shards published before those became header inlines. Must stay a
+@@ -478,6 +489,27 @@
+     vendor/melonds/net/PacketDispatcher.cpp
+     vendor/melonds/net/Net_Slirp.cpp)
+ set_target_properties(nds_runner PROPERTIES ENABLE_EXPORTS ON)
++set(NDS_MOBILE_ROOT "" CACHE PATH "Title-owned Android frontend sources")
++if(NDS_MOBILE_ROOT)
++    target_sources(nds_runner PRIVATE
++        "${NDS_MOBILE_ROOT}/mobile_layout.cpp"
++        "${NDS_MOBILE_ROOT}/mobile_frontend.cpp")
++    target_include_directories(nds_runner PRIVATE "${NDS_MOBILE_ROOT}")
++    target_compile_definitions(nds_runner PRIVATE NDS_MOBILE_FRONTEND=1)
++endif()
++if(ANDROID)
++    if(NOT NDS_MOBILE_ROOT)
++        message(FATAL_ERROR "Android game builds require NDS_MOBILE_ROOT")
++    endif()
++    set_property(SOURCE src/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS main=nds_game_main)
++    target_sources(nds_runner PRIVATE "${NDS_MOBILE_ROOT}/android_entry.cpp")
++    set_target_properties(nds_runner PROPERTIES OUTPUT_NAME main)
++    target_link_options(nds_runner PRIVATE "-Wl,-z,max-page-size=16384")
++    target_link_libraries(nds_runner PRIVATE log android)
++endif()
++if(NDS_FREEBIOS_ONLY)
++    target_compile_definitions(nds_runner PRIVATE NDS_FREEBIOS_ONLY=1)
++endif()
+ if(NDS_MPH_MATH_IMPLEMENTATION STREQUAL "HLE")
+     target_sources(nds_runner PRIVATE src/hle_mph_math.cpp)
+     target_compile_definitions(nds_runner PRIVATE NDS_MPH_MATH_HLE=1)
+diff --git a/runner/src/main.cpp b/runner/src/main.cpp
+--- a/runner/src/main.cpp
++++ b/runner/src/main.cpp
+@@ -2074,10 +2074,15 @@
+             nds_register_dispatch(NDS_ARM7, g_dispatch_freebios_arm7,
+                                   g_dispatch_freebios_arm7_len, 0x00000000u);
+         } else {
++#if defined(NDS_FREEBIOS_ONLY)
++            std::fprintf(stderr, "This build requires --freebios --boot direct.\n");
++            std::exit(2);
++#else
+             nds_register_dispatch(NDS_ARM9, g_dispatch_arm9_bios,
+                                   g_dispatch_arm9_bios_len, 0xFFFF0000u);
+             nds_register_dispatch(NDS_ARM7, g_dispatch_arm7_bios,
+                                   g_dispatch_arm7_bios_len, 0x00000000u);
++#endif
+         }
+ #ifndef NDS_BOOTSTRAP_FIRMWARE
+         nds_register_dispatch(NDS_ARM9, g_dispatch_fw_arm9_early,
+@@ -2292,10 +2297,14 @@
+         // via debug_pump(). Execution stays frontend-owned (run_to_* are
+         // rejected); queries, rings, and touch/keys injection are live.
+         debug_set_reset_fn(boot);
++#if !defined(__ANDROID__)
+         debug_pump_start(port);
++#endif
+         std::fprintf(stderr, "[run] interactive SDL mode from reset\n");
+         const int rc = nds_run_interactive_frontend(frontend_options);
++#if !defined(__ANDROID__)
+         debug_pump_stop();
++#endif
+         // After the frontend has closed the performance log (and with it
+         // written the hostprof bundle), so the dump covers the whole session
+         // including its last frames.
+diff --git a/runner/src/frontend.cpp b/runner/src/frontend.cpp
+--- a/runner/src/frontend.cpp
++++ b/runner/src/frontend.cpp
+@@ -30,6 +30,9 @@
+ #include "savestate_slots.h"
+ #include "spu.h"
+ #include "title_patches.h"
++#if defined(NDS_MOBILE_FRONTEND)
++#include "mobile_audio.h"
++#endif
+ #if defined(NDS_HAVE_COMPUTE_RENDERER)
+ #include "melonds_compute/ComputeHost.h"
+ #endif
+@@ -170,6 +173,9 @@
+ #include <SDL.h>
+ #endif
+ #include "recomp_runtime_ui.h"
++#if defined(NDS_MOBILE_FRONTEND)
++#include "mobile_frontend.h"
++#endif
+ 
+ namespace {
+ 
+@@ -690,6 +696,7 @@
+ #endif
+     std::atomic<uint64_t> underruns{0};
+     std::atomic<bool> started{false};
++    std::atomic<uint32_t> callback_frames{1024};
+ };
+ 
+ #if defined(NDS_HAVE_SDL3)
+@@ -732,6 +739,11 @@
+     std::memset(stream, 0, static_cast<size_t>(len));
+     if (!queue || len <= 0) return;
+     const uint32_t requested = static_cast<uint32_t>(len) / kAudioFrameBytes;
++    // SDL/Android may enlarge the requested callback beyond want.samples.
++    // Publish the observed maximum without locking from the audio thread.
++    uint32_t previous = queue->callback_frames.load(std::memory_order_relaxed);
++    while (requested > previous && !queue->callback_frames.compare_exchange_weak(
++               previous, requested, std::memory_order_relaxed)) {}
+     const uint32_t take = std::min(requested, queue->count);
+     auto* output = reinterpret_cast<int16_t*>(stream);
+     const uint32_t first = std::min(take, kAudioCapacityFrames - queue->read);
+@@ -1084,6 +1096,13 @@
+ #else
+     SDL_AudioSpec got{};
+     NdsAudioDevice device = SDL_OpenAudioDevice(nullptr, 0, &want, &got, 0);
++    if (device) {
++        queue.callback_frames.store(std::max<uint32_t>(1024, got.samples),
++                                    std::memory_order_relaxed);
++        std::fprintf(stderr, "[sdl] audio driver=%s rate=%d samples=%u channels=%u\n",
++                     SDL_GetCurrentAudioDriver(), got.freq,
++                     static_cast<unsigned>(got.samples), got.channels);
++    }
+     if (device && (got.freq != want.freq || got.format != want.format ||
+                    got.channels != want.channels)) {
+         std::fprintf(stderr,
+@@ -1796,6 +1815,9 @@
+             !presentation.separate && screen == 0
+                 ? kScreenHeight * 2 : kScreenHeight;
+         if (screen == 0 || presentation.separate) {
++#if defined(NDS_MOBILE_FRONTEND)
++            if (!bpop_mobile_active()) {
++#endif
+             set_render_logical_size(
+                 presentation.renderers[screen],
+                 presentation.separate
+@@ -1805,6 +1827,9 @@
+ #if !defined(NDS_HAVE_SDL3)
+             SDL_RenderSetIntegerScale(presentation.renderers[screen],
+                                       SDL_TRUE);
++#endif
++#if defined(NDS_MOBILE_FRONTEND)
++            }
+ #endif
+         }
+         presentation.textures[screen] = SDL_CreateTexture(
+@@ -1971,6 +1996,17 @@
+     SDL_UpdateTexture(presentation.textures[1], nullptr, bottom_pixels,
+                       bottom_width * sizeof(uint32_t));
+     ticks.upload += SDL_GetPerformanceCounter() - start;
++#if defined(NDS_MOBILE_FRONTEND)
++    if (bpop_mobile_active()) {
++        start = SDL_GetPerformanceCounter();
++        bpop_mobile_render(presentation.renderers[0], presentation.textures[0], presentation.textures[1]);
++        ticks.draw += SDL_GetPerformanceCounter() - start;
++        start = SDL_GetPerformanceCounter();
++        SDL_RenderPresent(presentation.renderers[0]);
++        ticks.swap += SDL_GetPerformanceCounter() - start;
++        return ticks;
++    }
++#endif
+     if (!presentation.separate) {
+         SDL_Renderer* renderer = presentation.renderers[0];
+         start = SDL_GetPerformanceCounter();
+@@ -2328,7 +2364,11 @@
+         nds_set_key_mask(static_cast<uint16_t>(
+             0x0FFFu &
+             ~(keyboard_pressed | controller_pressed | mouse_pressed |
+-              mph_prime_pressed | stick_pressed)));
++              mph_prime_pressed | stick_pressed
++#if defined(NDS_MOBILE_FRONTEND)
++              | bpop_mobile_keys()
++#endif
++              )));
+     };
+     publish_keys();
+     nds_set_touch(0, 0, false);
+@@ -2719,6 +2759,14 @@
+             clear_gameplay_input_for_runtime_menu();
+     };
+     uint32_t audio_pace_floor = kAudioQueueFrames;
++#if defined(NDS_MOBILE_FRONTEND)
++    BpopMobileAudioPolicy mobile_audio(kAudioFrequency, kAudioCapacityFrames);
++    mobile_audio.set_quantum(audio_queue.callback_frames.load(std::memory_order_relaxed));
++    bool mobile_audio_recovering = false;
++    uint64_t mobile_audio_log_start = SDL_GetPerformanceCounter();
++    uint64_t mobile_log_frames = 0, mobile_log_emu = 0, mobile_log_present = 0;
++    uint64_t mobile_log_underruns = 0;
++#endif
+     uint32_t audio_min_queue = std::numeric_limits<uint32_t>::max();
+     uint32_t audio_max_queue = 0;
+     uint64_t host_key_presses = 0;
+@@ -2805,7 +2853,41 @@
+     std::string savestate_notice;
+     uint64_t savestate_notice_until = 0;
+ 
++    bool mobile_was_paused = false;
+     while (running) {
++#if defined(NDS_MOBILE_FRONTEND)
++        if (bpop_mobile_active()) {
++            bpop_mobile_prepare(presentation.renderers[0]);
++            const unsigned request = bpop_mobile_actions();
++            if (request & 3u) {
++                const NdsSavestateSlotCommand command{
++                    (request & 1u) ? NdsSavestateSlotAction::Save : NdsSavestateSlotAction::Load, 0u};
++                auto result = nds_savestate_slot_execute(options.savestate_directory,
++                    {options.savestate_build_id, options.savestate_rom_sha1}, command);
++                std::fprintf(stderr, "[mobile-save] %s\n", result.message.c_str());
++                bpop_mobile_status(result.message.c_str());
++                if (request & 1u) nds_io_flush_cartridge_save();
++            }
++            if (bpop_mobile_paused()) {
++                if (!mobile_was_paused) {
++                    bpop_mobile_cancel(); publish_keys();
++                    pause_audio(audio, true); clear_audio_queue(audio, audio_queue);
++                    audio_queue.started.store(false, std::memory_order_relaxed);
++                    audio_started = false;
++                    audio_start_threshold = mobile_audio.restart_frames();
++                    audio_pace_floor = audio_start_threshold;
++                    mobile_audio_recovering = false;
++                    mobile_was_paused = true;
++                    nds_io_flush_cartridge_save();
++                }
++                SDL_Event event{};
++                while (SDL_PollEvent(&event)) if (event.type == SDL_QUIT) running = false;
++                SDL_Delay(20);
++                continue;
++            }
++            mobile_was_paused = false;
++        }
++#endif
+ #if defined(NDS_HAVE_COMPUTE_RENDERER)
+         if (!nds_compute_host_make_current()) {
+             std::fprintf(stderr, "[gpu3d] lost compute GL context: %s\n",
+@@ -2830,7 +2912,10 @@
+             audio_queue.started.store(false, std::memory_order_relaxed);
+             audio_started = false;
+             audio_start_threshold = kAudioQueueFrames;
+-            audio_pace_floor = kAudioQueueFrames;
++#if defined(NDS_MOBILE_FRONTEND)
++            if (bpop_mobile_active()) audio_start_threshold = mobile_audio.restart_frames();
++#endif
++            audio_pace_floor = audio_start_threshold;
+             audio_presentation_epoch = current_audio_epoch;
+         }
+         if (selftest_menu) {
+@@ -3016,6 +3101,12 @@
+         }
+         SDL_Event event{};
+         while (SDL_PollEvent(&event)) {
++#if defined(NDS_MOBILE_FRONTEND)
++            if (bpop_mobile_event(event, presentation.renderers[0])) {
++                publish_keys();
++                continue;
++            }
++#endif
+             convert_mouse_event_to_logical_coordinates(event, presentation);
+             if (event.type == SDL_QUIT) {
+                 release_relative_mouse();
+@@ -3674,6 +3765,9 @@
+             if (virtual_stylus_pad_held) clear_virtual_stylus();
+         }
+ 
++#if defined(NDS_MOBILE_FRONTEND)
++        if (bpop_mobile_active()) { publish_keys(); bpop_mobile_touch_before_frame(); }
++#endif
+         const bool mph_prime_is_active = mph_prime_active();
+         const bool mph_prime_virtual_stylus = mph_prime_is_active &&
+             mph_prime_held[static_cast<size_t>(
+@@ -3690,6 +3784,9 @@
+             }
+             audio_started = false;
+             audio_start_threshold = kAudioQueueFrames;
++#if defined(NDS_MOBILE_FRONTEND)
++            if (bpop_mobile_active()) audio_start_threshold = mobile_audio.restart_frames();
++#endif
+             audio_pace_floor = audio_start_threshold;
+             audio_min_queue = std::numeric_limits<uint32_t>::max();
+             audio_max_queue = 0;
+@@ -3804,6 +3901,32 @@
+             touch_release_pending = false;
+         }
+ 
++        bool skip_mobile_present = false;
++#if defined(NDS_MOBILE_FRONTEND)
++        if (bpop_mobile_active()) {
++            bpop_mobile_frame_done();
++            if (audio && !turbo_active) {
++                // Feed before drawing, but pace once, after drawing. Sleeping
++                // here spends the reserve before the next expensive present.
++                const uint32_t ready = drain_audio(audio, audio_queue, false,
++                                                   audio_pace_floor, audio_queue_error);
++                mobile_audio.set_quantum(audio_queue.callback_frames.load(std::memory_order_relaxed));
++                if (mobile_audio.observe_underruns(
++                        audio_queue.underruns.load(std::memory_order_relaxed))) {
++                    pause_audio(audio, true);
++                    audio_queue.started.store(false, std::memory_order_relaxed);
++                    audio_started = false;
++                    mobile_audio_recovering = true;
++                    audio_start_threshold = mobile_audio.restart_frames();
++                    audio_pace_floor = audio_start_threshold;
++                    std::fprintf(stderr, "[mobile-audio] refill: queued=%u target=%u restart=%u\n",
++                                 ready, mobile_audio.steady_frames(), audio_start_threshold);
++                }
++                skip_mobile_present = mobile_audio.skip_present(
++                    ready, audio_started || mobile_audio_recovering);
++            }
++        }
++#endif
+         const uint64_t phase1 = SDL_GetPerformanceCounter();
+         const uint32_t* const native_top = nds_gpu2d_framebuffer(0);
+         const uint32_t* top_pixels = native_top;
+@@ -3868,7 +3991,8 @@
+             // extra present.
+             SDL_PumpEvents();
+         }
+-        const PresentationTicks presentation_ticks = present_screens(
++        const PresentationTicks presentation_ticks = skip_mobile_present
++            ? PresentationTicks{} : present_screens(
+             presentation, top_pixels, top_width,
+             bottom_pixels, bottom_width,
+             runtime_ui,
+@@ -3885,9 +4009,10 @@
+         phase_swap_ticks += presentation_ticks.swap;
+         // Digest the exact surfaces the presenter was handed, after the
+         // present so the hash cost is never inside a measured present phase.
+-        record_frame_digest(shown_frames, top_pixels, top_width,
+-                            bottom_pixels, bottom_width,
+-                            nds_gpu2d_direct_present_frame_active());
++        if (!skip_mobile_present)
++            record_frame_digest(shown_frames, top_pixels, top_width,
++                                bottom_pixels, bottom_width,
++                                nds_gpu2d_direct_present_frame_active());
+         if (interpolation_active &&
+             !nds_gpu2d_direct_present_frame_active()) {
+             cache_presented_frame(blend_cache, 0, top_pixels, top_width);
+@@ -3904,13 +4029,17 @@
+         const uint64_t phase2 = SDL_GetPerformanceCounter();
+         // Glide: after the prebuffered start, the pacing allowance decays a
+         // fixed step per frame from the prebuffer level down to the steady
+-        // 63 ms target, shedding the extra startup latency over a couple of
++        // desktop 63 ms / Android device-aware target, shedding the startup latency over a couple of
+         // seconds without ever forcing the queue down during a slow stretch.
+         constexpr uint32_t kGlideStepFrames = 300;
+-        if (audio_pace_floor > kAudioQueueFrames + kGlideStepFrames)
++        uint32_t steady_audio_frames = kAudioQueueFrames;
++#if defined(NDS_MOBILE_FRONTEND)
++        if (bpop_mobile_active()) steady_audio_frames = mobile_audio.steady_frames();
++#endif
++        if (audio_pace_floor > steady_audio_frames + kGlideStepFrames)
+             audio_pace_floor -= kGlideStepFrames;
+         else
+-            audio_pace_floor = kAudioQueueFrames;
++            audio_pace_floor = steady_audio_frames;
+         uint32_t queued = audio_queue_count(audio, audio_queue);
+         if (turbo_active) {
+             discard_spu_output();
+@@ -3932,6 +4061,9 @@
+             audio_started = true;
+             audio_min_queue = queued;
+             audio_pace_floor = audio_start_threshold;
++#if defined(NDS_MOBILE_FRONTEND)
++            if (bpop_mobile_active()) mobile_audio_recovering = false;
++#endif
+         }
+ 
+         const uint64_t current_underruns =
+@@ -4014,6 +4146,9 @@
+         g_live_stats.drain_ticks = phase_drain_ticks;
+         g_live_stats.underruns = current_underruns;
+         g_live_stats.real_presents = shown_frames;
++#if defined(NDS_MOBILE_FRONTEND)
++        if (bpop_mobile_active()) g_live_stats.real_presents -= mobile_audio.skipped();
++#endif
+         g_live_stats.synthetic_presents = synthetic_presents;
+         g_live_stats.perf_governor_stage = perf_governor.stage;
+         g_live_stats.perf_governor_over_frames = perf_governor.over_frames;
+@@ -4025,6 +4160,30 @@
+         g_live_stats.perf_governor_transitions =
+             nds_perf_governor_history_total();
+         const uint64_t counter = SDL_GetPerformanceCounter();
++#if defined(NDS_MOBILE_FRONTEND)
++        if (bpop_mobile_active() && counter - mobile_audio_log_start >= frequency * 5u) {
++            const double elapsed = static_cast<double>(counter - mobile_audio_log_start) / frequency;
++            const uint64_t frames = shown_frames - mobile_log_frames;
++            std::fprintf(stderr,
++                "[mobile-audio] game_fps=%.2f emu_ms=%.2f present_ms=%.2f "
++                "queued_ms=%.1f target_ms=%.1f callback_frames=%u "
++                "empty_pulls=%llu (+%llu) skipped_draws=%llu playing=%u\n",
++                frames / elapsed,
++                frames ? (phase_emu_ticks - mobile_log_emu) * 1000.0 / frequency / frames : 0.0,
++                frames ? (phase_present_ticks - mobile_log_present) * 1000.0 / frequency / frames : 0.0,
++                audio_queue_count(audio, audio_queue) * 1000.0 / kAudioFrequency,
++                mobile_audio.steady_frames() * 1000.0 / kAudioFrequency,
++                audio_queue.callback_frames.load(std::memory_order_relaxed),
++                static_cast<unsigned long long>(current_underruns),
++                static_cast<unsigned long long>(current_underruns - mobile_log_underruns),
++                static_cast<unsigned long long>(mobile_audio.skipped()), audio_started ? 1u : 0u);
++            mobile_audio_log_start = counter;
++            mobile_log_frames = shown_frames;
++            mobile_log_emu = phase_emu_ticks;
++            mobile_log_present = phase_present_ticks;
++            mobile_log_underruns = current_underruns;
++        }
++#endif
+         if (!savestate_notice.empty() && counter >= savestate_notice_until)
+             savestate_notice.clear();
+         g_live_stats.now_ticks = counter;
+@@ -4107,6 +4266,9 @@
+         recomp_runtime_ui_destroy(runtime_ui);
+         runtime_ui = nullptr;
+     }
++#if defined(NDS_MOBILE_FRONTEND)
++    bpop_mobile_destroy();
++#endif
+     destroy_presentation(presentation);
+     SDL_Quit();
+     std::fprintf(stderr, "[sdl] closed after %llu presented frames\n",
+diff --git a/cmake/NdsBuildIdScript.cmake b/cmake/NdsBuildIdScript.cmake
+--- a/cmake/NdsBuildIdScript.cmake
++++ b/cmake/NdsBuildIdScript.cmake
+@@ -59,6 +59,18 @@
+     endif()
+ endif()
+ 
++# Source checkpoints omit .git. Retain their verified upstream revision and
++# mark the title's patched framework dirty, just as a checkout build does.
++if(_id STREQUAL "unknown" AND EXISTS "${NDS_SRC_DIR}/../SOURCE_REVISION")
++    file(READ "${NDS_SRC_DIR}/../SOURCE_REVISION" _archive_revision)
++    string(STRIP "${_archive_revision}" _archive_revision)
++    string(LENGTH "${_archive_revision}" _archive_length)
++    if(_archive_length EQUAL 40 AND _archive_revision MATCHES "^[0-9a-f]+$")
++        string(SUBSTRING "${_archive_revision}" 0 7 _id)
++        set(_dirty 1)
++    endif()
++endif()
++
+ set(_display "${_id}")
+ if(_dirty)
+     # A dirty tree is a build that matches NO commit. Say so in the id itself
+diff --git a/SOURCE_REVISION b/SOURCE_REVISION
+--- /dev/null
++++ b/SOURCE_REVISION
+@@ -0,0 +1 @@
++3a57236bb23d25dcb4caad7d58d733311062ff5e

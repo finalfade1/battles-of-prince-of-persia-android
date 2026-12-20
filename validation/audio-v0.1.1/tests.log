@@ -1,0 +1,6 @@
+Audio scheduling-stall, large-pull, refill, and bounded-drawing checks passed.
+SDL mobile input integration checks passed.
+Control-cache rendering, press/release, game-pixel, reset, and inset checks passed.
+Runtime and archive-identity patch round-trip passed.
+No additional game campaign or multiplayer run was performed.
+Phone playback requires the user test.

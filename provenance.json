@@ -1,0 +1,340 @@
+{
+  "created": "2026-10-10",
+  "version": "0.1.1-audio",
+  "package": "org.finalfade.bpop",
+  "abi": "arm64-v8a",
+  "min_api": 28,
+  "target_api": 35,
+  "rom_sha256": "1dfaff0e2a0f1308caecefaa3c87a45bca7029086b7f93de19d7323969a44e66",
+  "rom_sha1": "0479d4a27a41987942ee90dc954d85832f4eac93",
+  "rom_bytes": 33554432,
+  "recompilation": "static C banks with content-validated RAM banks and Tier 3 interpreter fallback",
+  "dependencies": {
+    "ndsrecomp": {
+      "revision": "3a57236bb23d25dcb4caad7d58d733311062ff5e",
+      "url": "https://github.com/RetroPortingToolKit/ndsrecomp.git"
+    },
+    "arm-recomp-core": {
+      "revision": "705e71b8aff3ad64fe78f77c3c94bd93158554dd",
+      "url": "https://github.com/mstan/arm-recomp-core.git"
+    },
+    "freebios": {
+      "revision": "6d6cfb4953924e4abdaa130aedf71826a055508e",
+      "url": "https://github.com/mstan/freebios.git"
+    },
+    "SDL": {
+      "revision": "fa24d868ac2f8fd558e4e914c9863411245db8fd",
+      "url": "https://github.com/libsdl-org/SDL.git"
+    },
+    "recomp-ui": {
+      "revision": "4fc599c7aa96ab812c9e9c0d2a5c3a811cc530ab",
+      "url": "https://github.com/mstan/recomp-ui.git"
+    }
+  },
+  "ndk": "27.1.12297006 (r27b)",
+  "build_tools": "35.0.0",
+  "compile_sdk": 35,
+  "framework_patch_sha256": "d3bbfe1e6f6db1ed7451c6513c620f8a620b76b812ea3a00a0c217b3cf6907f4",
+  "banks": [
+    {
+      "bank": "bpop_arm7_03807000_0166be37",
+      "dispatch_sha256": "bfdd217b3f02aef10645b3add57da105f0c112ef3ead0b8fb3f204e9b400fa60"
+    },
+    {
+      "bank": "bpop_arm7_03807000_1942a74b",
+      "dispatch_sha256": "f40ef2b324120acab17212e81e30c0ea569ff06a9ef3c19506d3f1ba74d8d04f"
+    },
+    {
+      "bank": "bpop_arm7_03807000_2f6b5286",
+      "dispatch_sha256": "c0a5f42d32ecf345fd35fde4083dcb08205e977682590763fb68037b4e5c4697"
+    },
+    {
+      "bank": "bpop_arm7_03807000_33f5681a",
+      "dispatch_sha256": "0ab3e08cbd2f302e26fb43afd0347a040667930b5e0c5e3f251bf0b684b4ba44"
+    },
+    {
+      "bank": "bpop_arm7_03807000_46039116",
+      "dispatch_sha256": "929b1fb3a260b31f5c81aeec9c3972a222bd580fa280453f9453db0a35f9e2a5"
+    },
+    {
+      "bank": "bpop_arm7_03807000_54fd9396",
+      "dispatch_sha256": "d3160d876dbe3860b51f6ae12ae637fe63c315ef3eb86ccc3623173b94ef8340"
+    },
+    {
+      "bank": "bpop_arm7_03807000_d91dace8",
+      "dispatch_sha256": "0f317f7079fa161634a2e56f1352ed7753cde22aae5cac2b47d2ea7d0eb4a905"
+    },
+    {
+      "bank": "bpop_arm7_03807000_eb286c57",
+      "dispatch_sha256": "2a2e7ba1ea9872ed7e5e6f1effb9f15b894940f96ecbb6d8706eba88953412c7"
+    },
+    {
+      "bank": "bpop_arm7_alias_027d0408",
+      "dispatch_sha256": "9988d80f4c55649f2fa325523f8ce54f568f29acf66e24cdcacf6cb057a85034"
+    },
+    {
+      "bank": "bpop_arm7_alias_037f7e90",
+      "dispatch_sha256": "d30c3687eee3eb86dc89f3d6ebf3ac5dcb943bf971aa1375bf3a208150d91e02"
+    },
+    {
+      "bank": "bpop_arm7_initial",
+      "dispatch_sha256": "c0fcae47b1256eba40c6005fbd0f6d5bb825edb35e327afc8beacf58beea8f56"
+    },
+    {
+      "bank": "bpop_arm9_01ffb000_f49dbdc6",
+      "dispatch_sha256": "f89d37a97596fa8b65d86c881b1bb3776dfda4914f413fee6eb7d2a12e747ae5"
+    },
+    {
+      "bank": "bpop_arm9_01ffe000_3060bf48",
+      "dispatch_sha256": "519f08b95a3e53c9672b8842057e3db4646937254dd49a1eb6d20d028774d905"
+    },
+    {
+      "bank": "bpop_arm9_01ffe000_c7f2960a",
+      "dispatch_sha256": "12e530f577650bdfba4413535a62fdf6dec73066600c0dda7d19f398a7b301ff"
+    },
+    {
+      "bank": "bpop_arm9_02004000_e56b5615",
+      "dispatch_sha256": "d358593a3bd02bc3e43f8c43754700b178b23ce4d43be2e0808c9f865f9d0506"
+    },
+    {
+      "bank": "bpop_arm9_02004000_fb3a06df",
+      "dispatch_sha256": "1725d9f760b1ebdbfdb51227e0bdca687df46fa5677ffa7e6c0aca9c3f1105b4"
+    },
+    {
+      "bank": "bpop_arm9_02008000_ead951a7",
+      "dispatch_sha256": "58de47a66d44d7bcad327333c7b8450363d0026455861ccc551ff3301a5b6ae5"
+    },
+    {
+      "bank": "bpop_arm9_02012000_c9d1e319",
+      "dispatch_sha256": "556f72efd3c05bb78156e26c9ca968b5d7002550db6e1d4b01bbae5711806130"
+    },
+    {
+      "bank": "bpop_arm9_02015000_31f248aa",
+      "dispatch_sha256": "d3aed38a081bd04fe83da68e5d5978a25c0ccd5b0306c25ba6a2c85b6c3a2a1c"
+    },
+    {
+      "bank": "bpop_arm9_02017000_26ae4b03",
+      "dispatch_sha256": "c6e47a3d7c289623a8fef49d0d0535fbbfc010afd60c019f03e333a02d4d362f"
+    },
+    {
+      "bank": "bpop_arm9_0201a000_0b1788f9",
+      "dispatch_sha256": "3bfe85da8cc913316597c8d7f58548f38073c045cf75fac1d998510c629823d7"
+    },
+    {
+      "bank": "bpop_arm9_02020000_7b42a975",
+      "dispatch_sha256": "0f66e86ec7d70b1e33fb9db9146f053a6666e73814a394998ac0b670ba65e9c2"
+    },
+    {
+      "bank": "bpop_arm9_02022000_3c5f0c5a",
+      "dispatch_sha256": "239259f9ef4e3e3843fc901cab957db93f6f939f1596d9ad4b0d83bbab5a95a3"
+    },
+    {
+      "bank": "bpop_arm9_02024000_da6bc534",
+      "dispatch_sha256": "b7de27aac776d90e2af8408480fdcd6fcf6e4fbddaa71106ce8c5d34467a1774"
+    },
+    {
+      "bank": "bpop_arm9_02026000_ed29f27e",
+      "dispatch_sha256": "c8710103596d4ffd6436c18407f719a93944f063b7d8e54814c824c192b19f1c"
+    },
+    {
+      "bank": "bpop_arm9_02028000_0198da98",
+      "dispatch_sha256": "0dd2f12134810e70b517c1d704c1b1554a3dd2423cff06e276d55970c7194423"
+    },
+    {
+      "bank": "bpop_arm9_0202e000_63f963c0",
+      "dispatch_sha256": "23a2260322515ef8e5436fa7bb05ffff591bd2011ac44bd1661b04c2d7bac3e7"
+    },
+    {
+      "bank": "bpop_arm9_02032000_f1f79f8f",
+      "dispatch_sha256": "861692b5a305ac700be45f2fa34dbcbed5bb8b7d67bce67728926a901d6252be"
+    },
+    {
+      "bank": "bpop_arm9_02033000_f9ae0362",
+      "dispatch_sha256": "82b3f5c23aa86c0551640351180ce94dfd3e5f7ad9ad90ba39129b9df30ecad4"
+    },
+    {
+      "bank": "bpop_arm9_0203b000_563362e7",
+      "dispatch_sha256": "0cb0834cbe7e1a209e644ec9e466f0140e56576b7034e6241c2e10d29592207f"
+    },
+    {
+      "bank": "bpop_arm9_02046000_e23b775b",
+      "dispatch_sha256": "3666757e4897159ef6fb48c7d5901f99eecbc155032bfeb1fecf9d39aab4de0e"
+    },
+    {
+      "bank": "bpop_arm9_0204d000_4bc51043",
+      "dispatch_sha256": "bb8ba6b71c59d1f001a29732746f92ff661b085b21537a490fbdc40f3975678a"
+    },
+    {
+      "bank": "bpop_arm9_02054000_b802f5ae",
+      "dispatch_sha256": "a3ea14b34becc818282c06d4916e54b66bb8d68bc0c355d9d1b40854499e4c84"
+    },
+    {
+      "bank": "bpop_arm9_0205a000_4741a010",
+      "dispatch_sha256": "2ad4f9b3fdbec7dad2e8e548883382ff38b0e3538097de29f85f6a0cfebbcf76"
+    },
+    {
+      "bank": "bpop_arm9_02061000_891989ce",
+      "dispatch_sha256": "a7471b4b2112c9c75716abd34fb2391ccd4ff0a4b9f595c7679a0a1066b70c97"
+    },
+    {
+      "bank": "bpop_arm9_02061000_d5948890",
+      "dispatch_sha256": "2a33ae0e916ad0e2f6da46fb48eec6c36f2f3068d32a7ba721f919468dc9ad67"
+    },
+    {
+      "bank": "bpop_arm9_0206a000_5b294f22",
+      "dispatch_sha256": "220bebf3fb2b86d02170d52b90d39798db870ca44658a0838adf2ccd174d8ad4"
+    },
+    {
+      "bank": "bpop_arm9_0206b000_49056e0d",
+      "dispatch_sha256": "d92d660c63c876b1f0bd84238b14c1321814778872e3bef7e883770278140cc1"
+    },
+    {
+      "bank": "bpop_arm9_02070000_3f3f42d1",
+      "dispatch_sha256": "d77e73f4132181d7665297ee8da1a0adf76e6801e8fd03308b6299ac421db3cf"
+    },
+    {
+      "bank": "bpop_arm9_02081000_e6d368c4",
+      "dispatch_sha256": "249fc09babae53854158fad4e57bde1630fec6fc8436c0e8951ddf1dc66c0ae2"
+    },
+    {
+      "bank": "bpop_arm9_02082000_1a24a2cc",
+      "dispatch_sha256": "6f19ed230fb39a23db6ce5d20dc444a73145df92de3d098de94675e7a75809af"
+    },
+    {
+      "bank": "bpop_arm9_02090000_706149ce",
+      "dispatch_sha256": "fa869e13e0625d37c24f8dcddcbfc3f08708d783c43c5aa761307a4a92b2991b"
+    },
+    {
+      "bank": "bpop_arm9_02095000_f880c86b",
+      "dispatch_sha256": "30989c8ac38ea591970e18adaeab45f2b380c3cc994eb26628473a90f7ec4cec"
+    },
+    {
+      "bank": "bpop_arm9_02098000_48c6e353",
+      "dispatch_sha256": "189e01ad493310e12d51d9300713eea5701fcf18a31ea136cb94ea54edb281d9"
+    },
+    {
+      "bank": "bpop_arm9_0209c000_671c03ef",
+      "dispatch_sha256": "5c93ef49752530eb3461ab85d698f4e3b2ae142a5ab3a6d3158def7b7da83bf7"
+    },
+    {
+      "bank": "bpop_arm9_0209d000_e7bf4bfb",
+      "dispatch_sha256": "91b20a2ffa9aa71b3468260a5be4009280fc20850fb905b035274b03a20fdc27"
+    },
+    {
+      "bank": "bpop_arm9_020a7000_cbe10ba9",
+      "dispatch_sha256": "d4a5e85d20a6ee33a6d80df60eb3d7c80906a20fd7b9a88e7baa5accf946dead"
+    },
+    {
+      "bank": "bpop_arm9_020aa000_95626b3a",
+      "dispatch_sha256": "d6714fe0170846ac15e96ff8c39b3ddc973aa94f225066a06e238c7481fcdaa6"
+    },
+    {
+      "bank": "bpop_arm9_020ad000_a1def0ae",
+      "dispatch_sha256": "c0f3154e265f760e0c92291cd1b0e0f51c63334a060206832a168d5db6ebb4e8"
+    },
+    {
+      "bank": "bpop_arm9_020af000_5db28822",
+      "dispatch_sha256": "1232ce80d90fc2c4a7d1ddcb323b1c844756f36fcc57a1f66fe0ff7284ebd517"
+    },
+    {
+      "bank": "bpop_arm9_020af000_ec464473",
+      "dispatch_sha256": "c3671bf512b4dfdca4dbd0a36570a4100945c324703c67e08f431748836c6e45"
+    },
+    {
+      "bank": "bpop_arm9_020b3000_e8301891",
+      "dispatch_sha256": "51722c176e0678322524ed7c00565fb54a8fdc43ecf98e1bba78ba70a7ef28ee"
+    },
+    {
+      "bank": "bpop_arm9_020b4000_0cc8876a",
+      "dispatch_sha256": "0e2dbcfe4e49de39ebb16e72daf8cc1cde56ed5179fbdf1bc19f37a80aa2e30b"
+    },
+    {
+      "bank": "bpop_arm9_020bb000_a87fa587",
+      "dispatch_sha256": "77ed0554a153cdb157762d33351392698474dd6dd7ceeabc70db9fbe3f24d794"
+    },
+    {
+      "bank": "bpop_arm9_020be000_d0f3ecb4",
+      "dispatch_sha256": "587e5d206b40382772380e39749d2950d278b5f081486f770af58df746ef328f"
+    },
+    {
+      "bank": "bpop_arm9_020c0000_11423039",
+      "dispatch_sha256": "d46b415b331baa77a88959993a61eef26b717f0ae5c85a4ed2cd6daeca414dc4"
+    },
+    {
+      "bank": "bpop_arm9_020d1000_a4f05119",
+      "dispatch_sha256": "6d88cab9e872bebc66a2d993ba2d2acf09ce9fa632d6442ee7222ebe5a149494"
+    },
+    {
+      "bank": "bpop_arm9_020e8000_b9e50187",
+      "dispatch_sha256": "d809755a306e80446a2bd1624ee551bbf3a21f5cc215709c90231dd19da967d9"
+    },
+    {
+      "bank": "bpop_arm9_020eb000_de8fd67e",
+      "dispatch_sha256": "16e5bd70a058652bc8b521529c6a39541b5e1d4d90992fb22d32fd337d2040f3"
+    },
+    {
+      "bank": "bpop_arm9_020f0000_22fbbd41",
+      "dispatch_sha256": "919103b3853d09bea67699ba428cd155fb7340da830f37c651e77e13e9552926"
+    },
+    {
+      "bank": "bpop_arm9_020fe000_2c417431",
+      "dispatch_sha256": "1b6b95036fccaf449f780b6721a04769a3da46d4d17c9ab32b0edb8e2da9bf32"
+    },
+    {
+      "bank": "bpop_arm9_0210f000_6ce52f52",
+      "dispatch_sha256": "977a0ab4fa1adf43e4eb4029db0a12842bc915e5de4bb5dbae5ab61718285522"
+    },
+    {
+      "bank": "bpop_arm9_02140000_9a67c998",
+      "dispatch_sha256": "ac1846289c0526a0b2fe77e226f47486ac33fe7b2e3a10c8bee5cb7be208f022"
+    },
+    {
+      "bank": "bpop_arm9_02145000_801ce306",
+      "dispatch_sha256": "a59c4584c13150f622e2f74fca65c521f1c38a0d2cea8729e0334bb8db20b12c"
+    },
+    {
+      "bank": "bpop_arm9_02148000_b58cebcf",
+      "dispatch_sha256": "f072fc7f1705589d4c35eb78822ae68bddc75cabe7f1d3c93e1dd4a5b31141a0"
+    },
+    {
+      "bank": "bpop_arm9_02152000_a66d7f24",
+      "dispatch_sha256": "8ce83e8c88f76bb95508b994e9f7fa8a5b3855ce90d8c1040309530f7a2e319f"
+    },
+    {
+      "bank": "bpop_arm9_0215a000_a3f20603",
+      "dispatch_sha256": "ded522834feb4be073331507a699ce934d2dce4289a355a077572d6931812df0"
+    },
+    {
+      "bank": "bpop_arm9_02160000_b0dce4a6",
+      "dispatch_sha256": "442a7cfe73107f3bb88c4ab448a9c23c88abe2e62cd56337e4be9c6eb6d744a6"
+    },
+    {
+      "bank": "bpop_arm9_02168000_a0f3b9a1",
+      "dispatch_sha256": "7eccf303ad8a35a259464a3959d611f8373d97426328ea0ab755dfb879ceb172"
+    },
+    {
+      "bank": "bpop_arm9_02176000_1009b395",
+      "dispatch_sha256": "266ee57e7c23491763822fc8e373e8c65b98144e84d24652fae2b0c9c18154d8"
+    },
+    {
+      "bank": "bpop_arm9_0217a000_561faef5",
+      "dispatch_sha256": "bc694824e177fd750e2f6615c33cb9b93698e66c0a133be7cb15eba8d59cad34"
+    },
+    {
+      "bank": "bpop_arm9_0217d000_99c2c708",
+      "dispatch_sha256": "ce37eae3dbbb3cc7ff609131231971e1c54cb6a11c857ed4458eac160ea11ea8"
+    },
+    {
+      "bank": "bpop_arm9_initial",
+      "dispatch_sha256": "2fcdd0021fb11f7e801f49aa0f925d73cea456953d20f340b47b8ce1a7ed02b4"
+    }
+  ],
+  "artifact_sha256": "9bdb43ac4d1796b50aa7dc690d606f08f81f26130a9f4a84da5253e3108e7a29",
+  "native_sha256": "591aea8da1452b36be31093156e2dfc3402406b41664dd3dbefb187c4cae73fa",
+  "version_code": 2,
+  "signer_certificate_sha256": "a8f980486625a02885e0c0ea37aff56ae0bca776abdc730db9aa610cddd3159a",
+  "runtime_build_id": "3a57236-dirty",
+  "title_version": "bpop-0.1.1-audio",
+  "change": "Android buffering, underrun refill, bounded draw relief, cached controls and runtime audio diagnostics",
+  "validation": "validation/audio-v0.1.1/packaging-checks.json"
+}
