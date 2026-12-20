@@ -20,10 +20,13 @@ struct Rect {
     bool contains(float px, float py) const;
 };
 struct Insets { float left{}, top{}, right{}, bottom{}; };
+// Persisted indices match GameActivity.SIZES.
+enum class ScreenSize { Maximum, Larger, Standard, Balanced, Equal };
 struct Options {
     Mode mode{Mode::BigScreen};
     float density{1};
     Insets insets{};
+    ScreenSize size{ScreenSize::Standard};
 };
 struct Control {
     Rect bounds;

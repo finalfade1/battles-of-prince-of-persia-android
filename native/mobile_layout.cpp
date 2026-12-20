@@ -27,17 +27,33 @@ Layout make_layout(float width, float height, const Options& options) {
     const Rect area{i.left + pad, i.top + pad, safe_w - 2*pad, safe_h - 2*pad};
     const float gap = std::min(12 * dp, area.h * 0.025f);
     if (options.mode == Mode::Touch || options.mode == Mode::Focus) {
-        // Use one third for the info panel. Place hints in existing margins
-        // where possible. Keep positions stable as lessons come and go.
+        // Compute both panels in width units and keep their 4:3 shape.
+        // The same pair swaps places for temporary upper-screen focus.
         const bool wide = area.w > 1.24f * area.h;
         const float credit = std::min(14 * dp, area.h * .04f);
         const float h = area.h - credit;
-        auto place = [&](float extra) {
+        auto place = [&](float extra, ScreenSize size, float compactLimit=0) {
             const float height = h - extra;
             const float space = wide ? area.w-gap : (height-gap)*4/3;
             const float limit = wide ? height*4/3 : area.w;
-            const float large = std::min(limit, space*2/3);
-            const float small = std::min(limit, space-large);
+            float large = std::min(limit, space*2/3);
+            float small = std::min(limit, space-large);
+            // Keep Standard identical to 0.2.1. Interpolate between sizes
+            // that actually fit, so a width cap doesn't collapse every step.
+            if (size==ScreenSize::Maximum || size==ScreenSize::Larger) {
+                const float minimum = std::min((wide ? 191 : 115)*dp, small);
+                const float biggest = std::min(limit, space-minimum);
+                const float compact = std::min({small,space-biggest,std::max(minimum,biggest*.5f)});
+                const bool maxed = size==ScreenSize::Maximum;
+                large = maxed ? biggest : (large+biggest)*.5f;
+                small = maxed ? compact : (small+compact)*.5f;
+                if (compactLimit>0) small=std::min(small,compactLimit);
+            } else if (size==ScreenSize::Equal || size==ScreenSize::Balanced) {
+                const float equal = std::min(limit, space*.5f);
+                const bool same = size==ScreenSize::Equal;
+                large = same ? equal : (large+equal)*.5f;
+                small = same ? equal : (small+equal)*.5f;
+            }
             const float a = options.mode == Mode::Touch ? small : large;
             const float b = options.mode == Mode::Touch ? large : small;
             if (wide) {
@@ -50,21 +66,38 @@ Layout make_layout(float width, float height, const Options& options) {
                 out.bottom = {area.x+(area.w-b)/2, y+a*.75f+gap, b, b*.75f};
             }
         };
-        place(0);
-        const Rect side = options.mode==Mode::Touch ? out.top : out.bottom;
-        const float above = side.y-area.y-gap;
-        const float right = area.x+area.w-side.x-side.w-gap;
-        if (!wide && right>=144*dp && side.h>=86*dp) {
-            const float height = std::min(112*dp,side.h);
-            out.hint = {side.x+side.w+gap,side.y+(side.h-height)/2,right,height};
-        } else if (wide && above>=56*dp && side.w>=190*dp) {
-            out.hint = {side.x,area.y,side.w,above};
-        } else if (!wide && out.top.y-area.y-gap>=52*dp) {
-            out.hint = {area.x,area.y,area.w,out.top.y-area.y-gap};
-        } else {
+        // Base the hint strip on the standard split. Otherwise a preset
+        // can unexpectedly shrink the battlefield as a hint changes sides.
+        auto marginHint = [&]() {
+            const Rect side = options.mode==Mode::Touch ? out.top : out.bottom;
+            const float above = side.y-area.y-gap;
+            const float right = area.x+area.w-side.x-side.w-gap;
+            if (!wide && right>=144*dp && side.h>=86*dp) {
+                const float height = std::min(112*dp,side.h);
+                out.hint = {side.x+side.w+gap,side.y+(side.h-height)/2,right,height};
+            } else if (wide && above>=56*dp && side.w>=190*dp) {
+                out.hint = {side.x,area.y,side.w,above};
+            } else if (!wide && out.top.y-area.y-gap>=52*dp) {
+                out.hint = {area.x,area.y,area.w,out.top.y-area.y-gap};
+            } else return false;
+            return true;
+        };
+        place(0,ScreenSize::Standard);
+        bool fits=marginHint();
+        if (fits && options.size!=ScreenSize::Standard) {
+            place(0,options.size);
+            fits=marginHint();
+        }
+        if (!fits) {
             const float reserve=std::min(58*dp,h*.25f);
-            place(reserve);
-            out.hint={area.x,area.y+h-reserve+gap*.5f,area.w,reserve-gap*.5f};
+            place(reserve,options.size);
+            // Reclaim the strip when the smallest panel frees enough margin.
+            if (options.size==ScreenSize::Maximum) {
+                place(0,options.size,std::min(out.top.w,out.bottom.w));
+                fits=marginHint();
+                if (!fits) place(reserve,options.size);
+            }
+            if (!fits) out.hint={area.x,area.y+h-reserve+gap*.5f,area.w,reserve-gap*.5f};
         }
         const float mark = std::min(area.w, 82*dp);
         out.watermark = {area.x+area.w-mark, area.y+h, mark, credit};

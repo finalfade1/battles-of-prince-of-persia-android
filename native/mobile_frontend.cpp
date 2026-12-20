@@ -18,6 +18,7 @@
 namespace {
 std::atomic<int> safe_left{0},safe_top{0},safe_right{0},safe_bottom{0};
 std::atomic<float> density{1};
+std::atomic<int> screen_size{2};
 std::atomic<bool> big_screen{true}, paused{false};
 std::atomic<unsigned> actions{0}, configuration{0};
 std::atomic<bool> touch_mode{false}, hold_info{true};
@@ -111,11 +112,13 @@ void sample_pen() {
 }
 
 bool bpop_mobile_active(){return std::getenv("NDS_MOBILE")!=nullptr;}
-void bpop_mobile_configure(float dp,int l,int t,int r,int b,bool big,bool touch,bool hold){
+void bpop_mobile_configure(float dp,int l,int t,int r,int b,bool big,bool touch,bool hold,int size){
     dp=std::max(0.5f,dp);
     if(density.load()==dp && safe_left.load()==l && safe_top.load()==t &&
-       safe_right.load()==r && safe_bottom.load()==b && big_screen.load()==big && touch_mode.load()==touch && hold_info.load()==hold)return;
+       safe_right.load()==r && safe_bottom.load()==b && big_screen.load()==big && touch_mode.load()==touch && hold_info.load()==hold &&
+       screen_size.load()==size)return;
     density=dp;safe_left=l;safe_top=t;safe_right=r;safe_bottom=b;big_screen=big;touch_mode=touch;hold_info=hold;
+    screen_size=size;
     configuration.fetch_add(1);
 }
 void bpop_mobile_cancel(){gestures.cancel();router.cancel_all();pen_latched=false;pen_frames=0;nds_set_touch(0,0,false);}
@@ -135,6 +138,7 @@ void bpop_mobile_prepare(SDL_Renderer* r) {
     o.mode=big_screen.load()?por::mobile::Mode::BigScreen:por::mobile::Mode::Standard;
     if(touch_layout)o.mode=focus ? por::mobile::Mode::Focus : por::mobile::Mode::Touch;
     o.density=density.load();
+    o.size=static_cast<por::mobile::ScreenSize>(screen_size.load());
     o.insets={static_cast<float>(safe_left.load()),static_cast<float>(safe_top.load())+(touch_layout?52:44)*o.density,
               static_cast<float>(safe_right.load()),static_cast<float>(safe_bottom.load())};
     layout=por::mobile::make_layout(w,h,o);router.set_layout(layout);bpop_mobile_cancel();
@@ -292,8 +296,8 @@ void bpop_mobile_destroy(){
 
 #if defined(__ANDROID__)
 extern "C" JNIEXPORT void JNICALL
-Java_org_finalfade_bpop_GameActivity_nativeConfigure(JNIEnv*,jclass,jfloat dp,jint l,jint t,jint r,jint b,jboolean big,jboolean touch,jboolean hold){
-    bpop_mobile_configure(dp,l,t,r,b,big,touch,hold);
+Java_org_finalfade_bpop_GameActivity_nativeConfigure(JNIEnv*,jclass,jfloat dp,jint l,jint t,jint r,jint b,jboolean big,jboolean touch,jboolean hold,jint size){
+    bpop_mobile_configure(dp,l,t,r,b,big,touch,hold,size);
 }
 extern "C" JNIEXPORT void JNICALL
 Java_org_finalfade_bpop_GameActivity_nativeCommand(JNIEnv*,jclass,jint command){

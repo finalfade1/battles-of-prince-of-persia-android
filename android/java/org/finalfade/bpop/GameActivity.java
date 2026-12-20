@@ -34,10 +34,17 @@ public final class GameActivity extends SDLActivity {
     private LinearLayout toolbar;
     private Button pan, inspect, next, fit, menu;
     private int tool;
-    private boolean helpOpen;
+    private boolean submenuOpen;
+    // Stored values match ScreenSize in mobile_layout.h.
+    private static final String[] SIZES = {"Maximum bottom", "Larger bottom",
+            "Standard (default)", "Balanced", "Equal screens"};
+    private int screenSize() {
+        int size=prefs.getInt("screen_size",2);
+        return size>=0 && size<SIZES.length ? size : 2;
+    }
     private static final int FIT=6, NEXT=7, PAN=8, INSPECT=9, NORMAL=10, CANCEL=11;
     private final Handler handler = new Handler();
-    private static native void nativeConfigure(float density, int left, int top, int right, int bottom, boolean big, boolean touch, boolean longInspect);
+    private static native void nativeConfigure(float density, int left, int top, int right, int bottom, boolean big, boolean touch, boolean longInspect, int size);
     private static native void nativeCommand(int command);
     private static native String nativeStatus();
     private static native int nativeHint(int[] bounds);
@@ -221,7 +228,7 @@ public final class GameActivity extends SDLActivity {
         }
         boolean touch=touchMode();
         nativeConfigure(getResources().getDisplayMetrics().density,l,t,r,b,
-                prefs.getBoolean("big_screen",true),touch,longInspect());
+                prefs.getBoolean("big_screen",true),touch,longInspect(),screenSize());
         if (toolbar==null) return;
         for (Button btn : new Button[]{pan,inspect,next,fit}) btn.setVisibility(touch?View.VISIBLE:View.GONE);
         RelativeLayout.LayoutParams p = (RelativeLayout.LayoutParams)toolbar.getLayoutParams();
@@ -263,12 +270,17 @@ public final class GameActivity extends SDLActivity {
         boolean big = prefs.getBoolean("big_screen", true);
         boolean tips = prefs.getBoolean("tips",true);
         boolean touch=touchMode();
-        new AlertDialog.Builder(this).setTitle("Battles of Prince of Persia")
-            .setItems(new String[]{"Resume", touch ? "Show original DS controls" : "Use touch controls",
+        String[] items = {"Resume", touch ? "Show original DS controls" : "Use touch controls",
                 "Quick save", "Load quick save", "Export game save", "Export runtime log",
                 "Touch guide", touch ? (longInspect() ? "Use normal holds for cards" : "Enable long press to inspect") :
                 (big ? "Move controls below screens" : "Use side controls when wide"),
-                tips ? "Hide tutorial touch hints" : "Show tutorial touch hints", "Exit game"}, (dialog, which) -> {
+                tips ? "Hide tutorial touch hints" : "Show tutorial touch hints", "Exit game"};
+        java.util.List<String> choices = new java.util.ArrayList<>(java.util.Arrays.asList(items));
+        if (touch) choices.add(1,"Screen size · "+SIZES[screenSize()]);
+        new AlertDialog.Builder(this).setTitle("Battles of Prince of Persia")
+            .setItems(choices.toArray(new String[0]), (dialog, which) -> {
+                if (touch && which==1) { showScreenSize(); return; }
+                if (touch && which>1) --which;
                 if (which == 1) {
                     prefs.edit().putBoolean("touch_mode", !touch).apply();
                     configure(mLayout.getRootWindowInsets());
@@ -286,24 +298,37 @@ public final class GameActivity extends SDLActivity {
                     prefs.edit().putBoolean("tips",!tips).apply();
                 } else if (which == 9) { closing = true; nativeCommand(5); }
             }).setOnDismissListener(d -> {
-                if (helpOpen) return;
+                if (submenuOpen) return;
                 menuOpen = false;
                 if (!closing) { nativeCommand(0); immersive(); }
             }).show();
     }
+    private void closeSubmenu() {
+        submenuOpen=false;
+        menuOpen=false;
+        if (!closing && nativeReady) { nativeCommand(0); immersive(); }
+    }
+    private void showScreenSize() {
+        submenuOpen=true;
+        new AlertDialog.Builder(this).setTitle("Screen size")
+            .setSingleChoiceItems(SIZES,screenSize(),(dialog,which) -> {
+                prefs.edit().putInt("screen_size",which).apply();
+                configure(mLayout.getRootWindowInsets());
+                nativeCommand(FIT);
+                dialog.dismiss();
+            }).setNegativeButton("Cancel",null)
+            .setOnDismissListener(d -> closeSubmenu()).show();
+    }
     private void showGuide() {
-        helpOpen=true;
+        submenuOpen=true;
         new AlertDialog.Builder(this).setTitle("Touch guide").setMessage(
             "Tap to choose. Drag units to squares and cards to Give Orders, Preview Effect or Play Effect. Use the game’s own icons to confirm, cancel, face, shoot, pass or end a turn.\n\n" +
             "Drag with two fingers to move the map. Or tap Pan, then hold toward an edge to scroll. Tap Pan again to return to play.\n\n" +
             "Tap Inspect, then tap units or terrain. Repeat on a unit to cycle ranges. Tap Inspect again to finish. Long press also inspects when enabled. Next unit selects a ready unit.\n\n" +
             "Swipe across the upper screen for more info pages. Tap it to enlarge or restore. On narrow screens, drag the enlarged view to read it.\n\n" +
-            "Pinch the lower screen to zoom. While zoomed, drag two fingers to reposition the view. Fit restores both screens and clears tools.\n\n" +
+            "Pinch the lower screen to zoom. While zoomed, drag two fingers to reposition the view. Choose Screen size in Menu to change the split. Fit restores your chosen sizes and clears tools.\n\n" +
             "Menu or Android Back opens saves and settings. Switch to original DS controls here at any time.")
-            .setPositiveButton("Resume",null).setOnDismissListener(d -> {
-                helpOpen=false;menuOpen=false;
-                if (!closing && nativeReady) { nativeCommand(0); immersive(); }
-            }).show();
+            .setPositiveButton("Resume",null).setOnDismissListener(d -> closeSubmenu()).show();
     }
     private void pollStatus(int tries) {
         handler.postDelayed(() -> {
