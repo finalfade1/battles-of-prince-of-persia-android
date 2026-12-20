@@ -1,4 +1,4 @@
-# Touch controls for Battles of Prince of Persia 0.2.1
+# Touch controls for Battles of Prince of Persia 0.2.2
 
 ## How to play
 
@@ -36,6 +36,28 @@ were the primary references. The shoulder buttons provide alternate inspection
 inputs. Touch mode uses L. The tutorial gave no independent requirement for a
 dedicated Start, Select or face-button action. All twelve key bits remain
 available in the original layout for unusual prompts and combinations.
+
+## Screen size
+
+Tap **Menu → Screen size** and select a preset to resume with the new split.
+The checked row is the saved setting. Cancel keeps the previous setting.
+Here are the panel widths on a 2232 × 2484 unfolded portrait layout at
+3× density with no cutout. Both screens retain their 4:3 proportions.
+
+| Preset | Upper panel | Battlefield |
+| --- | ---: | ---: |
+| Maximum bottom | 744 px | 2160 px |
+| Larger bottom | 856 px | 2048 px |
+| Standard (default) | 968 px | 1936 px |
+| Balanced | 1210 px | 1694 px |
+| Equal screens | 1336 px | 1336 px |
+
+Changing the split resets temporary zoom, Pan and Inspect. Tap **Fit** at
+any time to return to the saved split. The preset adapts to available space.
+On the tall cover display the battlefield already spans the available width.
+The two larger presets reduce the upper screen there. Standard, Balanced
+and Equal screens can look identical. In wide landscape the battlefield
+is on the right. The original DS controls retain their existing layout.
 
 ## Gestures and their limits
 

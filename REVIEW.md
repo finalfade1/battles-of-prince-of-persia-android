@@ -1,5 +1,24 @@
 # Battles of Prince of Persia for Android
 
+## Android 0.2.2
+
+The player confirmed 0.2.1 was working on the Razr Fold. Standard keeps
+that layout. The new [size presets](CONTROLS.md#screen-size) affect only
+touch mode. They share the same renderer geometry for both display and pen
+input. The app stores the selection in Android preferences independently
+of game saves. No audio or save code changed.
+
+[Host tests](validation/v0.2.2/host-tests.txt) checked 115,520 preset layouts
+at four densities and 9,610 hint placements including temporary upper focus.
+SDL input tests switch sizes, tap the smaller board, run Fit, and tap the
+edge of the restored battlefield. A desktop comparison found identical
+panel, control area, hint and watermark bounds across 92,416 combinations
+with the 0.2.1 and 0.2.2 default settings. The menu callback simulation
+with host stand-ins for Android dialogs and preferences covered cancellation,
+restoring the selection, pause and resume, and both save commands.
+See the [signed package record](validation/v0.2.2/packaging-checks.json).
+The new menu still needs an on-device check.
+
 ## Android 0.2.1
 
 On the 2232 × 2484 portrait test layout at 3× density with no cutout,
@@ -87,18 +106,12 @@ and keeps the same frame rate and input logic.
 
 ## Next device check
 
-Install 0.2.1 over the existing installation. At the Left/Right lesson,
-check that the hint suggests an upper-screen swipe. Try it, then advance
-to Inspect. Confirm that the hint changes, disappears after the lesson,
-and stays clear of both screens when folding. Try hiding and restoring
-touch hints through Menu. Open **Menu → Touch guide**.
-Pan, inspect the same unit twice and cycle ready units. Verify that tapping
-the upper screen and then folding or unfolding releases the previous input.
-Try dragging a card with normal holds enabled. Use **Menu → Show original
-DS controls** if a prompt behaves unexpectedly. During a mission, use
-**Quick save**, move a unit, then choose **Load quick save**. Check the
-position again after closing and reopening the app. Listen for audio cuts
-during scrolling and combat.
+Install 0.2.2 over the existing installation. Open **Menu → Screen size**
+and check that Standard is selected. Try Maximum bottom and Equal screens
+on the same mission. Tap a unit near an edge and verify the correct square
+responds. Enlarge the upper panel and tap Fit. Confirm the chosen split
+comes back. Fold and unfold, then relaunch and check the selected row.
+
 If audio breaks up, use **MENU → Export runtime log** before relaunching.
 The log is replaced on launch. Compare five-second `[mobile-audio]` lines
 around the incident. Rising `empty_pulls` with a low `queued_ms` indicates

@@ -55,6 +55,28 @@ int main(){
     require(pen_down && pen_x==128 && pen_y==96,"focus remaps the smaller board");
     bpop_mobile_configure(3,0,0,0,0,true,false);bpop_mobile_prepare(renderer);frame();
     require(!pen_down && !bpop_mobile_keys(),"mode switch clears queued touches");
+    for (int size=0;size<5;++size) {
+        bpop_mobile_configure(3,0,0,0,0,true,true,true,size);
+        bpop_mobile_prepare(renderer);frame();
+        require(!pen_down && !bpop_mobile_keys(),"preset releases previous touch");
+        auto split=make_layout(2232,2484,{Mode::Touch,3,{0,156,0,0},ScreenSize(size)});
+        auto tap=[&](Rect r,float x,float y) {
+            x=r.x+r.w*x; y=r.y+r.h*y;
+            event(SDL_FINGERDOWN,9,x,y);event(SDL_FINGERUP,9,x,y);
+            bpop_mobile_prepare(renderer);frame();
+        };
+        tap(split.top,.5f,.5f);
+        require(!pen_down,"tapping info must not send a game action");
+        auto focused=make_layout(2232,2484,{Mode::Focus,3,{0,156,0,0},ScreenSize(size)});
+        tap(focused.bottom,.251f,.751f);
+        require(pen_down && pen_x==64 && pen_y==144,"focused panel maps to DS coordinates");
+        for(int i=0;i<7;i++)frame();
+        SDL_Event fit{};fit.type=SDL_USEREVENT;fit.user.code=0x425000+6;
+        require(bpop_mobile_event(fit,renderer),"fit command");
+        bpop_mobile_prepare(renderer);
+        tap(split.bottom,.991f,.011f);
+        require(pen_down && pen_x==253 && pen_y==2,"Fit restores selected split and edge coordinates");
+    }
     bpop_mobile_destroy();SDL_DestroyRenderer(renderer);SDL_FreeSurface(surface);SDL_Quit();
     std::cout<<"SDL mobile input integration checks passed.\n";
 }

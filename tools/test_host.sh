@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 if [[ ! -d vendor ]]; then bash tools/unpack.sh; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-for name in audio stretch layout gestures tutorial frontend render_cache; do
+for name in audio stretch layout gestures sizes tutorial frontend render_cache; do
     flags=()
     if [[ $name != audio && $name != stretch ]]; then flags+=(native/mobile_layout.cpp); fi
     if [[ $name == frontend || $name == render_cache ]]; then

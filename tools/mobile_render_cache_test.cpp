@@ -2,6 +2,7 @@
 #include "mobile_layout.h"
 #include <SDL.h>
 #include <cstdlib>
+#include <cmath>
 #include <cstring>
 #include <iostream>
 #include <vector>
@@ -46,7 +47,26 @@ int main(){
     require(first==render(),"device reset recreates the overlay");
     bpop_mobile_configure(3,0,48,0,0,true);
     require(first!=render(),"inset changes rebuild the control positions");
+    // Switch between extremes without recreating the renderer. Every game
+    // pixel must move with the panel, leaving no old frame in the margins.
+    for(int size:{0,4,1,3,2}){
+        bpop_mobile_configure(3,0,0,0,0,true,true,true,size);
+        auto split=por::mobile::make_layout(w,h,{por::mobile::Mode::Touch,3,
+            {0,156,0,0},por::mobile::ScreenSize(size)});
+        auto pixels=render();
+        int count=0;
+        for(uint32_t pixel:pixels)if((pixel&0xffffff)==0x113355)++count;
+        int expected=0;
+        for(auto r:{split.top,split.bottom}){
+            int x=std::lround(r.x),y=std::lround(r.y);
+            int width=std::lround(r.w),height=std::lround(r.h);
+            expected+=width*height;
+            for(int row:{y,y+height-1})for(int col:{x,x+width-1})
+                require((pixels[row*w+col]&0xffffff)==0x113355,"panel corners visible");
+        }
+        require(count==expected,"preset redraw covers exactly the two game panels");
+    }
     bpop_mobile_destroy();SDL_DestroyTexture(game);SDL_FreeSurface(image);
     SDL_DestroyRenderer(renderer);SDL_FreeSurface(target);SDL_Quit();
-    std::cout<<"Control-cache rendering, press/release, game-pixel, reset, and inset checks passed.\n";
+    std::cout<<"Control-cache rendering, press/release, game-pixel, reset, inset and preset redraw checks passed.\n";
 }

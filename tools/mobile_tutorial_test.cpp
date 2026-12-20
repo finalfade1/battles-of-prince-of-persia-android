@@ -66,8 +66,9 @@ int main(){
 
     int cases=0;
     for(int w=320;w<=1280;w+=32) for(int h=320;h<=1280;h+=32)
-    for(auto mode:{Mode::Touch,Mode::Focus}) {
-        auto l=make_layout(w*3,h*3,{mode,3,{20,198,33,52}});
+    for(auto mode:{Mode::Touch,Mode::Focus})
+    for(int preset=0;preset<5;++preset) {
+        auto l=make_layout(w*3,h*3,{mode,3,{20,198,33,52},ScreenSize(preset)});
         // Match integer truncation for the Android view and pixel rounding
         // for the SDL renderer, including fractional edges at small sizes.
         auto r=l.hint;
