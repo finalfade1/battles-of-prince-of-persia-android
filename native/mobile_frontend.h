@@ -3,7 +3,7 @@
 #include <cstdint>
 
 bool bpop_mobile_active();
-void bpop_mobile_configure(float,int,int,int,int,bool);
+void bpop_mobile_configure(float,int,int,int,int,bool,bool touch=false,bool hold=true);
 void bpop_mobile_prepare(SDL_Renderer*);
 bool bpop_mobile_event(const SDL_Event&, SDL_Renderer*);
 uint16_t bpop_mobile_keys();

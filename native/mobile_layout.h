@@ -8,7 +8,7 @@
 
 namespace por::mobile {
 
-enum class Mode { Standard, BigScreen };
+enum class Mode { Standard, BigScreen, Touch, Focus };
 enum Key : uint16_t {
     A = 1u << 0, B = 1u << 1, Select = 1u << 2, Start = 1u << 3,
     Right = 1u << 4, Left = 1u << 5, Up = 1u << 6, Down = 1u << 7,

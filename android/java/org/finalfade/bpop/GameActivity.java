@@ -8,6 +8,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.HapticFeedbackConstants;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.LinearLayout;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -26,9 +30,13 @@ public final class GameActivity extends SDLActivity {
     private boolean nativeReady, menuOpen, closing;
     private SharedPreferences prefs;
     private File exportFile;
-    private Button menuButton;
+    private LinearLayout toolbar;
+    private Button pan, inspect, next, fit, menu;
+    private int tool;
+    private boolean helpOpen;
+    private static final int FIT=6, NEXT=7, PAN=8, INSPECT=9, NORMAL=10, CANCEL=11;
     private final Handler handler = new Handler();
-    private static native void nativeConfigure(float density, int left, int top, int right, int bottom, boolean big);
+    private static native void nativeConfigure(float density, int left, int top, int right, int bottom, boolean big, boolean touch, boolean longInspect);
     private static native void nativeCommand(int command);
     private static native String nativeStatus();
 
@@ -71,23 +79,72 @@ public final class GameActivity extends SDLActivity {
         super.onCreate(state);
         if (mBrokenLibraries) return;
         nativeReady = true;
-        menuButton = new Button(this);
-        menuButton.setText("MENU");
-        menuButton.setTextSize(11);
-        menuButton.setAlpha(.65f);
-        menuButton.setPadding(0, 0, 0, 0);
-        menuButton.setMinHeight(0);
-        menuButton.setMinimumHeight(0);
-        RelativeLayout.LayoutParams menuLayout = new RelativeLayout.LayoutParams(dp(64), dp(36));
-        menuLayout.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-        menuLayout.topMargin = dp(8); menuLayout.rightMargin = dp(8);
-        mLayout.addView(menuButton, menuLayout);
-        menuButton.setOnClickListener(v -> showMenu());
+        toolbar = new LinearLayout(this);
+        toolbar.setGravity(Gravity.CENTER);
+        pan = action("Pan", "Toggle map scrolling", PAN);
+        inspect = action("Inspect", "Toggle unit and terrain inspection", INSPECT);
+        next = action("Next unit", "Select the next ready unit", NEXT);
+        fit = action("Fit", "Reset zoom, focus and tools", FIT);
+        menu = action("Menu", "Open menu and touch guide", 0);
+        RelativeLayout.LayoutParams row = new RelativeLayout.LayoutParams(-1, dp(48));
+        row.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        mLayout.addView(toolbar, row);
+        chooseTool(NORMAL);
         mLayout.setOnApplyWindowInsetsListener((v, insets) -> { configure(insets); return insets; });
         mLayout.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> configure(mLayout.getRootWindowInsets()));
         immersive();
         mLayout.requestApplyInsets();
         configure(mLayout.getRootWindowInsets());
+    }
+    private boolean touchMode() { return prefs.getBoolean("touch_mode", true); }
+    private boolean longInspect() { return prefs.getBoolean("hold_inspect", true); }
+    private void style(Button button, boolean active) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(active ? 0xffe7c281 : 0xff171c21);
+        bg.setStroke(dp(1), active ? 0xffffdfab : 0xff504433);
+        bg.setCornerRadius(dp(11));
+        button.setBackground(bg);
+        button.setTextColor(active ? 0xff171209 : 0xfff9e4be);
+        button.setSelected(active);
+    }
+    private Button action(String title, String desc, int cmd) {
+        Button b = new Button(this);
+        b.setText(title);
+        b.setAllCaps(false);
+        b.setContentDescription(desc);
+        b.setTextSize(14);
+        b.setSingleLine();
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(dp(2),0,dp(2),0);
+        b.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        style(b,false);
+        LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0,-1,
+            cmd==NEXT || cmd==INSPECT ? 1.25f : cmd==FIT ? .8f : 1f);
+        cell.setMargins(dp(2),dp(2),dp(2),dp(2));
+        toolbar.addView(b,cell);
+        b.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            if (cmd==0) showMenu();
+            else if (cmd==PAN || cmd==INSPECT) chooseTool(cmd==tool ? NORMAL : cmd);
+            else { chooseTool(NORMAL); nativeCommand(cmd); }
+        });
+        return b;
+    }
+    private void chooseTool(int value) {
+        if (tool==value) return;
+        tool=value;
+        style(pan,tool==PAN);
+        style(inspect,tool==INSPECT);
+        nativeCommand(value);
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        // SDL normally translates cancellation into a regular lift, which
+        // could deposit a card or confirm a pending tap during a fold.
+        if (nativeReady && e.getActionMasked()==MotionEvent.ACTION_CANCEL) nativeCommand(CANCEL);
+        return super.dispatchTouchEvent(e);
     }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private void immersive() {
@@ -114,11 +171,19 @@ public final class GameActivity extends SDLActivity {
                 }
             }
         }
-        nativeConfigure(getResources().getDisplayMetrics().density, l, t, r, b, prefs.getBoolean("big_screen", true));
-        if (menuButton != null) {
-            RelativeLayout.LayoutParams p = (RelativeLayout.LayoutParams)menuButton.getLayoutParams();
-            p.topMargin = t + dp(6); p.rightMargin = r + dp(8);
-            if (p.topMargin != menuButton.getTop() || p.rightMargin != mLayout.getWidth()-menuButton.getRight()) menuButton.setLayoutParams(p);
+        boolean touch=touchMode();
+        nativeConfigure(getResources().getDisplayMetrics().density,l,t,r,b,
+                prefs.getBoolean("big_screen",true),touch,longInspect());
+        if (toolbar==null) return;
+        for (Button btn : new Button[]{pan,inspect,next,fit}) btn.setVisibility(touch?View.VISIBLE:View.GONE);
+        RelativeLayout.LayoutParams p = (RelativeLayout.LayoutParams)toolbar.getLayoutParams();
+        int width=mLayout.getWidth();
+        int pad=touch ? Math.max(dp(6),(width-l-r-dp(520))/2) : dp(6);
+        int h=dp(touch?48:40), w=touch?-1:dp(80);
+        if (p.topMargin!=t+dp(2) || p.leftMargin!=l+pad || p.rightMargin!=r+pad || p.height!=h || p.width!=w) {
+            p.topMargin=t+dp(2);p.leftMargin=l+pad;p.rightMargin=r+pad;
+            p.height=h;p.width=w;
+            toolbar.setLayoutParams(p);
         }
     }
     @Override public void onConfigurationChanged(Configuration config) {
@@ -130,7 +195,7 @@ public final class GameActivity extends SDLActivity {
         if (focused && nativeReady && !menuOpen) immersive();
     }
     @Override protected void onPause() {
-        if (nativeReady) nativeCommand(1);
+        if (nativeReady) { chooseTool(NORMAL); nativeCommand(1); }
         super.onPause();
     }
     @Override protected void onResume() {
@@ -141,23 +206,47 @@ public final class GameActivity extends SDLActivity {
     private void showMenu() {
         if (!nativeReady || menuOpen || closing) return;
         menuOpen = true;
+        chooseTool(NORMAL);
         nativeCommand(1);
         boolean big = prefs.getBoolean("big_screen", true);
+        boolean touch=touchMode();
         new AlertDialog.Builder(this).setTitle("Battles of Prince of Persia")
-            .setItems(new String[]{"Resume", big ? "Turn big-screen mode off" : "Turn big-screen mode on",
-                "Quick save", "Load quick save", "Export game save", "Export runtime log", "Exit game"}, (dialog, which) -> {
+            .setItems(new String[]{"Resume", touch ? "Show original DS controls" : "Use touch controls",
+                "Quick save", "Load quick save", "Export game save", "Export runtime log",
+                "Touch guide", touch ? (longInspect() ? "Use normal holds for cards" : "Enable long press to inspect") :
+                (big ? "Move controls below screens" : "Use side controls when wide"), "Exit game"}, (dialog, which) -> {
                 if (which == 1) {
-                    prefs.edit().putBoolean("big_screen", !big).apply();
+                    prefs.edit().putBoolean("touch_mode", !touch).apply();
                     configure(mLayout.getRootWindowInsets());
                 } else if (which == 2 || which == 3) {
                     nativeCommand(which);
                     pollStatus(0);
                 } else if (which == 4) export("game.sav", "Battles_of_Prince_of_Persia.sav");
                 else if (which == 5) export("runtime.log", "Battles_of_Prince_of_Persia_Runtime.txt");
-                else if (which == 6) { closing = true; nativeCommand(5); }
+                else if (which == 6) showGuide();
+                else if (which == 7) {
+                    if (touch) prefs.edit().putBoolean("hold_inspect", !longInspect()).apply();
+                    else prefs.edit().putBoolean("big_screen", !big).apply();
+                    configure(mLayout.getRootWindowInsets());
+                } else if (which == 8) { closing = true; nativeCommand(5); }
             }).setOnDismissListener(d -> {
+                if (helpOpen) return;
                 menuOpen = false;
                 if (!closing) { nativeCommand(0); immersive(); }
+            }).show();
+    }
+    private void showGuide() {
+        helpOpen=true;
+        new AlertDialog.Builder(this).setTitle("Touch guide").setMessage(
+            "Tap to choose. Drag units to squares and cards to Give Orders, Preview Effect or Play Effect. Use the game’s own icons to confirm, cancel, face, shoot, pass or end a turn.\n\n" +
+            "Drag with two fingers to move the map. Or tap Pan, then hold toward an edge to scroll. Tap Pan again to return to play.\n\n" +
+            "Tap Inspect, then tap units or terrain. Repeat on a unit to cycle ranges. Tap Inspect again to finish. Long press also inspects when enabled. Next unit selects a ready unit.\n\n" +
+            "Swipe across the upper screen for more info pages. Tap it to enlarge or restore. On narrow screens, drag the enlarged view to read it.\n\n" +
+            "Pinch the lower screen to zoom. While zoomed, drag two fingers to reposition the view. Fit restores both screens and clears tools.\n\n" +
+            "Menu or Android Back opens saves and settings. Switch to original DS controls here at any time.")
+            .setPositiveButton("Resume",null).setOnDismissListener(d -> {
+                helpOpen=false;menuOpen=false;
+                if (!closing && nativeReady) { nativeCommand(0); immersive(); }
             }).show();
     }
     private void pollStatus(int tries) {

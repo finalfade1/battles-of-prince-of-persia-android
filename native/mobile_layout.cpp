@@ -26,6 +26,30 @@ Layout make_layout(float width, float height, const Options& options) {
     const float pad = std::min({12 * dp, safe_w * 0.025f, safe_h * 0.025f});
     const Rect area{i.left + pad, i.top + pad, safe_w - 2*pad, safe_h - 2*pad};
     const float gap = std::min(12 * dp, area.h * 0.025f);
+    if (options.mode == Mode::Touch || options.mode == Mode::Focus) {
+        // Allocate extra room to the active panel. Never crop either screen to fit.
+        const bool wide = area.w > 1.24f * area.h;
+        const float credit = std::min(14 * dp, area.h * .04f);
+        const float h = area.h - credit;
+        const float space = wide ? area.w - gap : (h - gap) * 4 / 3;
+        const float limit = wide ? h * 4 / 3 : area.w;
+        const float large = std::min(limit, space * .705f);
+        const float small = std::min(limit, space - large);
+        const float a = options.mode == Mode::Touch ? small : large;
+        const float b = options.mode == Mode::Touch ? large : small;
+        if (wide) {
+            const float x = area.x + (area.w - a - b - gap) / 2;
+            out.top = {x, area.y + (h - a*.75f)/2, a, a*.75f};
+            out.bottom = {x+a+gap, area.y + (h - b*.75f)/2, b, b*.75f};
+        } else {
+            const float y = area.y + (h - (a+b)*.75f - gap)/2;
+            out.top = {area.x+(area.w-a)/2, y, a, a*.75f};
+            out.bottom = {area.x+(area.w-b)/2, y+a*.75f+gap, b, b*.75f};
+        }
+        const float mark = std::min(area.w, 82*dp);
+        out.watermark = {area.x+area.w-mark, area.y+h, mark, credit};
+        return out;
+    }
     // Tall cover displays put controls below the screens. The open display
     // puts them in the unused margins beside the bottom touchscreen.
     const bool side_controls = options.mode == Mode::BigScreen && safe_w/safe_h >= 0.65f;

@@ -30,7 +30,7 @@ mkdir -p "$build_root"
     -DNDS_ENABLE_COMPUTE_RENDERER=OFF -DNDS_BOOTSTRAP_FIRMWARE=ON -DNDS_FREEBIOS_ONLY=ON \
     -DNDS_RECOMP_UI_ROOT="$deps_root/recomp-ui" -DNDS_MOBILE_ROOT="$project_root/native" \
     -DNDS_TITLE_BANK_DIR="$project_root/generated" \
-    -DNDS_TITLE_VERSION=bpop-0.1.3 \
+    -DNDS_TITLE_VERSION=bpop-0.2.0 \
     -DNDS_TITLE_ROM_SHA1=0479d4a27a41987942ee90dc954d85832f4eac93
 "$cmake_bin" --build "$build_root/native" --target nds_runner -j "${BUILD_JOBS:-4}"
 grep -Fxq '#define NDS_RUNNER_BUILD_ID "3a57236-dirty"' "$build_root/native/generated/nds_build_id.h" || {

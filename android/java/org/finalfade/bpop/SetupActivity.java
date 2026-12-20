@@ -65,12 +65,12 @@ public final class SetupActivity extends Activity {
         });
         content.addView(importButton);
         CheckBox big = new CheckBox(this);
-        big.setText("Big-screen mode for the open phone");
+        big.setText("Use touch controls");
         big.setTextColor(0xffeee5d5);
-        big.setChecked(prefs.getBoolean("big_screen", true));
-        big.setOnCheckedChangeListener((button, checked) -> prefs.edit().putBoolean("big_screen", checked).apply());
+        big.setChecked(prefs.getBoolean("touch_mode", true));
+        big.setOnCheckedChangeListener((button, checked) -> prefs.edit().putBoolean("touch_mode", checked).apply());
         content.addView(big);
-        content.addView(label("Both DS screens keep their original shape. Controls move beside the lower screen when there is enough room. Tap MENU or use Back during play for display settings and quick saves.", 15));
+        content.addView(label("Tap and drag on the lower screen. Swipe the upper screen for more information or tap to enlarge. Open Menu for the touch guide, original controls and quick saves.", 15));
         playButton = new Button(this);
         playButton.setText("Play");
         playButton.setEnabled(ready(this));

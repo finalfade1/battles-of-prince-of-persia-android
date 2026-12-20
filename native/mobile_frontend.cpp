@@ -1,5 +1,6 @@
 #include "mobile_frontend.h"
 #include "mobile_layout.h"
+#include "mobile_gestures.h"
 #include "io.h"
 #include <atomic>
 #include <cmath>
@@ -17,6 +18,11 @@ std::atomic<int> safe_left{0},safe_top{0},safe_right{0},safe_bottom{0};
 std::atomic<float> density{1};
 std::atomic<bool> big_screen{true}, paused{false};
 std::atomic<unsigned> actions{0}, configuration{0};
+std::atomic<bool> touch_mode{false}, hold_info{true};
+std::atomic<uint16_t> selected_tool{0};
+por::mobile::TouchControls gestures;
+bool touch_layout=false, focus=false;
+constexpr int command_base=0x425000;
 por::mobile::Layout layout;
 por::mobile::InputRouter router(layout);
 int current_w=0,current_h=0;
@@ -84,38 +90,64 @@ void sample_pen() {
 }
 
 bool bpop_mobile_active(){return std::getenv("NDS_MOBILE")!=nullptr;}
-void bpop_mobile_configure(float dp,int l,int t,int r,int b,bool big){
+void bpop_mobile_configure(float dp,int l,int t,int r,int b,bool big,bool touch,bool hold){
     dp=std::max(0.5f,dp);
     if(density.load()==dp && safe_left.load()==l && safe_top.load()==t &&
-       safe_right.load()==r && safe_bottom.load()==b && big_screen.load()==big)return;
-    density=dp;safe_left=l;safe_top=t;safe_right=r;safe_bottom=b;big_screen=big;
+       safe_right.load()==r && safe_bottom.load()==b && big_screen.load()==big && touch_mode.load()==touch && hold_info.load()==hold)return;
+    density=dp;safe_left=l;safe_top=t;safe_right=r;safe_bottom=b;big_screen=big;touch_mode=touch;hold_info=hold;
     configuration.fetch_add(1);
 }
-void bpop_mobile_cancel(){router.cancel_all();pen_latched=false;pen_frames=0;nds_set_touch(0,0,false);}
+void bpop_mobile_cancel(){gestures.cancel();router.cancel_all();pen_latched=false;pen_frames=0;nds_set_touch(0,0,false);}
 void bpop_mobile_prepare(SDL_Renderer* r) {
     if(!bpop_mobile_active()||!r)return;
     if(r!=controls_renderer){reset_controls_cache();controls_renderer=r;}
     int w=0,h=0;SDL_GetRendererOutputSize(r,&w,&h);
     auto c=configuration.load();
-    if(w==current_w&&h==current_h&&c==current_configuration)return;
+    if(touch_layout)gestures.choose(selected_tool.load());
+    if(w!=current_w||h!=current_h||c!=current_configuration)focus=false;
+    else if(touch_layout && gestures.focusRequested())focus=!focus;
+    else return;
+    touch_layout=touch_mode.load();
     reset_controls_cache();
     current_w=w;current_h=h;current_configuration=c;
     por::mobile::Options o;
     o.mode=big_screen.load()?por::mobile::Mode::BigScreen:por::mobile::Mode::Standard;
+    if(touch_layout)o.mode=focus ? por::mobile::Mode::Focus : por::mobile::Mode::Touch;
     o.density=density.load();
-    o.insets={static_cast<float>(safe_left.load()),static_cast<float>(safe_top.load())+44*o.density,
+    o.insets={static_cast<float>(safe_left.load()),static_cast<float>(safe_top.load())+(touch_layout?52:44)*o.density,
               static_cast<float>(safe_right.load()),static_cast<float>(safe_bottom.load())};
     layout=por::mobile::make_layout(w,h,o);router.set_layout(layout);bpop_mobile_cancel();
+    gestures.configure(layout,o.density,hold_info.load());
+    gestures.choose(touch_layout?selected_tool.load():0);
     SDL_RenderSetLogicalSize(r,0,0);SDL_RenderSetIntegerScale(r,SDL_FALSE);
 }
 bool bpop_mobile_event(const SDL_Event& e,SDL_Renderer* r) {
     if(!bpop_mobile_active())return false;
     bpop_mobile_prepare(r);
+    if(e.type==SDL_USEREVENT && e.user.code>=command_base+6 && e.user.code<=command_base+11){
+        const int cmd=e.user.code-command_base;
+        if(cmd==11) bpop_mobile_cancel();
+        else if(touch_layout){
+            if(cmd==6){gestures.reset();focus=false;current_configuration=~0u;}
+            if(cmd==7)gestures.key(por::mobile::Down);
+            if(cmd>=8 && cmd<=10)gestures.choose(selected_tool.load());
+        }
+        return true;
+    }
     if(e.type==SDL_RENDER_TARGETS_RESET)controls_dirty=true;
     if(e.type==SDL_RENDER_DEVICE_RESET)reset_controls_cache();
     if(e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP) {
         int id=static_cast<int>(e.tfinger.fingerId);
         float x=e.tfinger.x*current_w,y=e.tfinger.y*current_h;
+        if(touch_layout){
+            const auto now=e.tfinger.timestamp?e.tfinger.timestamp:SDL_GetTicks();
+            if(e.type==SDL_FINGERDOWN)gestures.down(id,x,y,now);
+            else {
+                gestures.move(id,x,y,now);
+                if(e.type==SDL_FINGERUP)gestures.up(id,now);
+            }
+            return true;
+        }
         if(e.type==SDL_FINGERDOWN)router.pointer_down(id,x,y);
         else if(e.type==SDL_FINGERMOTION)router.pointer_move(id,x,y);
         else router.pointer_up(id);
@@ -126,6 +158,13 @@ bool bpop_mobile_event(const SDL_Event& e,SDL_Renderer* r) {
         if(which==SDL_TOUCH_MOUSEID)return true;
         float x=e.type==SDL_MOUSEMOTION?e.motion.x:e.button.x;
         float y=e.type==SDL_MOUSEMOTION?e.motion.y:e.button.y;
+        if(touch_layout){
+            auto now=SDL_GetTicks();
+            if(e.type==SDL_MOUSEBUTTONDOWN)gestures.down(-1000,x,y,now);
+            else if(e.type==SDL_MOUSEMOTION)gestures.move(-1000,x,y,now);
+            else gestures.up(-1000,now);
+            return true;
+        }
         if(e.type==SDL_MOUSEBUTTONDOWN)router.pointer_down(-1000,x,y);
         else if(e.type==SDL_MOUSEMOTION)router.pointer_move(-1000,x,y);
         else router.pointer_up(-1000);
@@ -136,14 +175,22 @@ bool bpop_mobile_event(const SDL_Event& e,SDL_Renderer* r) {
                                     e.window.event==SDL_WINDOWEVENT_SIZE_CHANGED)))bpop_mobile_cancel();
     return false;
 }
-uint16_t bpop_mobile_keys(){return bpop_mobile_active()&&!paused.load()?router.state().pressed:0;}
+uint16_t bpop_mobile_keys(){return bpop_mobile_active()&&!paused.load()?(touch_layout?gestures.state().pressed:router.state().pressed):0;}
 void bpop_mobile_touch_before_frame(){
     if(!bpop_mobile_active())return;
+    if(touch_layout){
+        auto s=gestures.state();
+        nds_set_touch(s.touch_x,s.touch_y,s.touch_down && !paused.load());
+        return;
+    }
     sample_pen();
     if(pen_latched && !router.state().touch_down && pen_frames>=2)pen_latched=false;
     nds_set_touch(pen_x,pen_y,pen_latched && !paused.load());
 }
-void bpop_mobile_frame_done(){if(pen_latched)++pen_frames;}
+void bpop_mobile_frame_done(){
+    if(touch_layout){gestures.frameDone();gestures.tick(SDL_GetTicks());}
+    else if(pen_latched)++pen_frames;
+}
 bool bpop_mobile_paused(){return bpop_mobile_active()&&paused.load();}
 unsigned bpop_mobile_actions(){return actions.exchange(0);}
 void bpop_mobile_status(const char* message){
@@ -178,6 +225,16 @@ static void draw_controls(SDL_Renderer* r){
 void bpop_mobile_render(SDL_Renderer* r,SDL_Texture* top,SDL_Texture* bottom){
     bpop_mobile_prepare(r);SDL_SetRenderDrawColor(r,5,7,10,255);SDL_RenderClear(r);
     SDL_Rect a=rect(layout.top),b=rect(layout.bottom);
+    if(touch_layout){
+        SDL_Rect srcTop=rect(gestures.topCrop()),srcBottom=rect(gestures.bottomCrop());
+        SDL_RenderCopy(r,top,&srcTop,&a);SDL_RenderCopy(r,bottom,&srcBottom,&b);
+        SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(r,196,154,83,165);
+        SDL_Rect edge{a.x-1,a.y-1,a.w+2,a.h+2};
+        SDL_RenderDrawRect(r,&edge);
+        text(r,layout.watermark,"finalfade1",48);
+        return;
+    }
     SDL_RenderCopy(r,top,nullptr,&a);SDL_RenderCopy(r,bottom,nullptr,&b);
     // Cache the circles and glyph rectangles until layout or held keys change.
     if(!controls_attempted){
@@ -205,8 +262,8 @@ void bpop_mobile_destroy(){reset_controls_cache();controls_renderer=nullptr;}
 
 #if defined(__ANDROID__)
 extern "C" JNIEXPORT void JNICALL
-Java_org_finalfade_bpop_GameActivity_nativeConfigure(JNIEnv*,jclass,jfloat dp,jint l,jint t,jint r,jint b,jboolean big){
-    bpop_mobile_configure(dp,l,t,r,b,big);
+Java_org_finalfade_bpop_GameActivity_nativeConfigure(JNIEnv*,jclass,jfloat dp,jint l,jint t,jint r,jint b,jboolean big,jboolean touch,jboolean hold){
+    bpop_mobile_configure(dp,l,t,r,b,big,touch,hold);
 }
 extern "C" JNIEXPORT void JNICALL
 Java_org_finalfade_bpop_GameActivity_nativeCommand(JNIEnv*,jclass,jint command){
@@ -214,6 +271,11 @@ Java_org_finalfade_bpop_GameActivity_nativeCommand(JNIEnv*,jclass,jint command){
     else if(command==1)paused=true;
     else if(command==2){bpop_mobile_status("");actions.fetch_or(1);}
     else if(command==3){bpop_mobile_status("");actions.fetch_or(2);}
+    else if(command>=6 && command<=11){
+        if(command>=8 && command<=10)
+            selected_tool=command==8?por::mobile::Up:command==9?por::mobile::L:0;
+        SDL_Event e{};e.type=SDL_USEREVENT;e.user.code=command_base+command;SDL_PushEvent(&e);
+    }
     else if(command==5){SDL_Event e{};e.type=SDL_QUIT;SDL_PushEvent(&e);}
 }
 extern "C" JNIEXPORT jstring JNICALL
