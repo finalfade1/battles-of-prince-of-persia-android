@@ -44,6 +44,30 @@ public final class GameActivity extends SDLActivity {
     }
     private static final int FIT=6, NEXT=7, PAN=8, INSPECT=9, NORMAL=10, CANCEL=11;
     private final Handler handler = new Handler();
+    // Optional Android thermal severity (not a temperature). Keep bounded
+    // change history in memory and include it only with a manual log export.
+    private final long sessionStart = android.os.SystemClock.elapsedRealtime();
+    private final java.util.ArrayDeque<String> thermalChanges = new java.util.ArrayDeque<>();
+    private int previousThermal = -1;
+    private final Runnable sampleThermal = new Runnable() {
+        @Override public void run() {
+            if (!nativeReady || closing || Build.VERSION.SDK_INT < 29) return;
+            try {
+                android.os.PowerManager power = getSystemService(android.os.PowerManager.class);
+                if (power == null) return;
+                int level = power.getCurrentThermalStatus();
+                if (level != previousThermal) {
+                    long seconds = (android.os.SystemClock.elapsedRealtime() - sessionStart) / 1000;
+                    if (thermalChanges.size() >= 128) thermalChanges.removeFirst();
+                    thermalChanges.addLast("[mobile-thermal] elapsed_s=" + seconds + " status=" + level + "\n");
+                    previousThermal = level;
+                }
+                handler.postDelayed(this, 15000);
+            } catch (RuntimeException unavailable) {
+                // Diagnostics must never prevent gameplay on an OEM build.
+            }
+        }
+    };
     private static native void nativeConfigure(float density, int left, int top, int right, int bottom, boolean big, boolean touch, boolean longInspect, int size);
     private static native void nativeCommand(int command);
     private static native String nativeStatus();
@@ -253,10 +277,13 @@ public final class GameActivity extends SDLActivity {
         handler.removeCallbacks(refreshHint);
         if (hint!=null) { hint.setVisibility(View.GONE);lastHint=0; }
         if (nativeReady) { chooseTool(NORMAL); nativeCommand(1); }
+        handler.removeCallbacks(sampleThermal);
         super.onPause();
     }
     @Override protected void onResume() {
         super.onResume();
+        handler.removeCallbacks(sampleThermal);
+        if (nativeReady && !closing) handler.post(sampleThermal);
         if (nativeReady && !menuOpen && !closing) { nativeCommand(0); immersive(); }
         handler.removeCallbacks(refreshHint);
         if (nativeReady && !closing) handler.post(refreshHint);
@@ -354,6 +381,10 @@ public final class GameActivity extends SDLActivity {
             if (out == null) throw new Exception("Could not open the destination.");
             byte[] buffer = new byte[65536]; int count;
             while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            if ("runtime.log".equals(exportFile.getName())) {
+                for (String line : thermalChanges)
+                    out.write(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
             Toast.makeText(this, "Exported.", Toast.LENGTH_SHORT).show();
         } catch (Exception error) { Toast.makeText(this, error.getMessage(), Toast.LENGTH_LONG).show(); }
     }

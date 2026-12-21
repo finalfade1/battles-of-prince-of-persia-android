@@ -11,6 +11,10 @@ static void* run(void* context){auto* r=static_cast<Run*>(context);r->result=nds
 extern "C" int SDL_main(int argc,char** argv){
     setenv("NDS_MOBILE","1",1);setenv("NDS_HOSTPROF","off",1);
     setenv("SDL_AUDIODRIVER","android",1);
+    // On the native-size DS panels, handing off 192 scanlines on every
+    // frame can cost more scheduling work than drawing them inline.
+    setenv("NDS_GPU2D_THREADED","0",1);
+    setenv("NDS_GPU2D_ADAPTIVE_WORKERS","0",1);
     std::string root;
     for(int i=1;i+1<argc;++i)if(std::string(argv[i])=="--rom") {
         std::string path=argv[i+1];root=path.substr(0,path.find_last_of('/'));break;

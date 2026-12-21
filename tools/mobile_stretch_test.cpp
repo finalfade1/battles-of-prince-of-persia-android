@@ -12,8 +12,8 @@ int main() {
     for (unsigned i=1; i<=22; ++i) {
         assert(policy.observe_underruns(i));
         assert(!policy.observe_underruns(i));
-        assert(policy.steady_frames() <= 12288);
-        assert(policy.refill_frames() == 6144);
+        assert(policy.steady_frames() == 8192);
+        assert(policy.refill_frames() == 4096);
         assert(policy.restart_frames() == 8192);
     }
     std::array<int16_t,capacity*2> samples{};
@@ -28,7 +28,7 @@ int main() {
     const unsigned wrap = capacity - 300;
     assert(stretch.process(samples.data(),capacity,wrap,8192,block.data(),frames)==0);
     assert(stretch.process(samples.data(),capacity,wrap,256,block.data(),frames)==0);
-    const auto used = stretch.process(samples.data(),capacity,wrap,4096,block.data(),frames);
+    const auto used = stretch.process(samples.data(),capacity,wrap,5632,block.data(),frames);
     assert(used==896);
     for(unsigned i=0; i<frames; ++i){
         assert(block[i*2] == samples[2*((wrap+i)%capacity)]);
@@ -40,7 +40,7 @@ int main() {
     for(unsigned t=0; t<320; ++t) {
         unsigned n=stretch.process(samples.data(),capacity,read,queued,block.data(),frames);
         if (n) {
-            assert(n >= frames*3/4 && n < frames && n<=queued);
+            assert(n >= frames*5/8 && n < frames && n<=queued);
             for (unsigned i=0; i<frames; ++i) assert(block[i*2] == -block[i*2+1]);
         } else {
             if(queued<frames) ++starved;

@@ -2,7 +2,7 @@ name: Android arm64 runtime
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/long-session-audio-024]
     paths:
       - 'native/**'
       - 'sources/**'
