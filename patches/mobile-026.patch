@@ -1,0 +1,22 @@
+--- a/runner/src/frontend.cpp
++++ b/runner/src/frontend.cpp
+@@ -2892,12 +2892,14 @@
+         if (bpop_mobile_active()) {
+             bpop_mobile_prepare(presentation.renderers[0]);
+             const unsigned request = bpop_mobile_actions();
+-            if (request & 3u) {
+-                const auto command = bpop_quick_command(request);
+-                auto result = nds_savestate_slot_execute(options.savestate_directory,
+-                    {options.savestate_build_id, options.savestate_rom_sha1}, command);
++            if (request) {
++                const auto result = bpop_save_action(request, options.savestate_directory,
++                    {options.savestate_build_id, options.savestate_rom_sha1});
++                const auto command = result.command;
+                 std::fprintf(stderr, "[mobile-save] %s\n", result.message.c_str());
+-                bpop_mobile_status(result.message.c_str());
++                const std::string status = request > 3 && result.success
++                    ? "OK " + result.message : result.message;
++                bpop_mobile_status(status.c_str());
+                 if (request & 1u) nds_io_flush_cartridge_save();
+                 if (result.success && command.action == NdsSavestateSlotAction::Load) {
+                     blend_cache.valid = false;

@@ -4,7 +4,7 @@
 
 // The menu and the SDL callback run on different threads. Keep the option
 // independent of the queue, which is reset during pauses and quick loads.
-inline std::atomic<bool> bpop_classic_audio{false};
+inline std::atomic<bool> bpop_classic_audio{true};
 #include <algorithm>
 
 // Local waveform overlap for the Android SDL stereo callback. When the

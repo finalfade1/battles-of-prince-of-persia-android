@@ -307,6 +307,11 @@ Java_org_finalfade_bpop_GameActivity_nativeCommand(JNIEnv*,jclass,jint command){
     else if(command==1)paused=true;
     else if(command==2){bpop_mobile_status("");actions.fetch_or(1);}
     else if(command==3){bpop_mobile_status("");actions.fetch_or(2);}
+    else if(command>=12 && command<=16) {
+        bpop_mobile_status("");
+        // Commands 12..16 map to the five backup actions (bits 2..6).
+        actions.fetch_or(1u << (command-10));
+    }
     else if(command>=6 && command<=11){
         if(command>=8 && command<=10)
             selected_tool=command==8?por::mobile::Up:command==9?por::mobile::L:0;

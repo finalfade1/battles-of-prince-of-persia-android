@@ -27,7 +27,8 @@ int main() {
     BpopStretch stretch{};
     const unsigned wrap = capacity - 300;
     // Zero tells SDL to copy original stereo pairs without any splice.
-    assert(!bpop_classic_audio.load());
+    assert(bpop_classic_audio.load());
+    bpop_classic_audio.store(false);
     block.fill(123);
     for(unsigned q=0; q<=12288; ++q) {
         assert(stretch.process(samples.data(),capacity,wrap,q,block.data(),frames)==0);
