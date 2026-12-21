@@ -1,4 +1,14 @@
-# Touch controls for Battles of Prince of Persia 0.2.3
+# Controls for Battles of Prince of Persia 0.2.5
+
+## Audio
+
+Open **Menu → Audio** from either control layout. The selection takes
+effect when play resumes, and Android remembers it between sessions.
+
+- **Natural** (default) plays the original samples once at their original
+  rate. If the phone falls behind, a brief gap can occur.
+- **Classic** uses the v0.2.3 setting. It can smooth over short dips by
+  repeating part of a sound, which can make music waver.
 
 ## How to play
 

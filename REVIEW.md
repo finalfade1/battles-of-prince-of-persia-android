@@ -1,5 +1,27 @@
 # Battles of Prince of Persia for Android
 
+## Android 0.2.5 test build
+
+The 0.2.4 phone test produced audible warbling and slower music. Over
+55 logging intervals, the callback added 907,509 stereo frames, equivalent
+to 27.7 seconds at 32,728 Hz. The previous session added about four seconds
+in its first 55 intervals. Scenes and timing differed between the sessions.
+The synthetic 0.2.4 queue test counted shortages and missed this regression.
+
+**Natural** disables time stretching. It always takes the regular stereo
+copy path, including normal zero-fill if insufficient audio is available.
+**Classic** selects the v0.2.3 overlap algorithm. Both modes restore
+the earlier queue recovery and threaded 2D renderer. The runtime also
+binds internal function calls locally at link time to reduce dispatch
+overhead. There is no measured device speedup yet.
+
+The [host tests](validation/v0.2.5/host-tests.txt) cover both modes.
+A separate host harness exercised the SDL2 callback with synthetic stereo
+input, buffer wrap and short reads. It compared Natural to direct copy and
+Classic to the 0.2.3 algorithm. The [package checks](validation/v0.2.5/packaging-checks.json)
+track the signed build. Actual listening and sustained play on Android
+remain unverified.
+
 ## Android 0.2.4 test build
 
 The long session on a Razr Fold logged 112 short audio pulls, 82 refills

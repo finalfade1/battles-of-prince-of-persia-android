@@ -2,7 +2,7 @@ name: Android arm64 runtime
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/natural-audio-025]
+    branches: [main]
     paths:
       - 'native/**'
       - 'sources/**'
