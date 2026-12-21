@@ -13,6 +13,8 @@
 #include <jni.h>
 #include "state.h"
 #include "mobile_tutorial.h"
+#include "mobile_stretch.h"
+#include <cstdio>
 #endif
 
 namespace {
@@ -311,6 +313,11 @@ Java_org_finalfade_bpop_GameActivity_nativeCommand(JNIEnv*,jclass,jint command){
         SDL_Event e{};e.type=SDL_USEREVENT;e.user.code=command_base+command;SDL_PushEvent(&e);
     }
     else if(command==5){SDL_Event e{};e.type=SDL_QUIT;SDL_PushEvent(&e);}
+}
+extern "C" JNIEXPORT void JNICALL
+Java_org_finalfade_bpop_GameActivity_nativeAudioMode(JNIEnv*,jclass,jboolean classic){
+    bpop_classic_audio.store(classic == JNI_TRUE, std::memory_order_relaxed);
+    std::fprintf(stderr, "[mobile-audio] mode=%s\n", classic ? "classic" : "natural");
 }
 extern "C" JNIEXPORT jint JNICALL
 Java_org_finalfade_bpop_GameActivity_nativeHint(JNIEnv* env,jclass,jintArray bounds){

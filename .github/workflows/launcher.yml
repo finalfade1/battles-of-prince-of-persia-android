@@ -2,7 +2,7 @@ name: Android launcher check
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/natural-audio-025]
     paths:
       - 'android/**'
       - 'tools/build_launcher.sh'

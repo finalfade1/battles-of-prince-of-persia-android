@@ -70,6 +70,8 @@ public final class GameActivity extends SDLActivity {
     };
     private static native void nativeConfigure(float density, int left, int top, int right, int bottom, boolean big, boolean touch, boolean longInspect, int size);
     private static native void nativeCommand(int command);
+    private static native void nativeAudioMode(boolean classic);
+    private boolean classicAudio() { return prefs.getBoolean("classic_audio",false); }
     private static native String nativeStatus();
     private static native int nativeHint(int[] bounds);
     private TextView hint;
@@ -142,6 +144,7 @@ public final class GameActivity extends SDLActivity {
         super.onCreate(state);
         if (mBrokenLibraries) return;
         nativeReady = true;
+        nativeAudioMode(classicAudio());
         toolbar = new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER);
         pan = action("Pan", "Toggle map scrolling", PAN);
@@ -301,7 +304,8 @@ public final class GameActivity extends SDLActivity {
                 "Quick save", "Load quick save", "Export game save", "Export runtime log",
                 "Touch guide", touch ? (longInspect() ? "Use normal holds for cards" : "Enable long press to inspect") :
                 (big ? "Move controls below screens" : "Use side controls when wide"),
-                tips ? "Hide tutorial touch hints" : "Show tutorial touch hints", "Exit game"};
+                tips ? "Hide tutorial touch hints" : "Show tutorial touch hints",
+                "Audio · " + (classicAudio() ? "Classic" : "Natural"), "Exit game"};
         java.util.List<String> choices = new java.util.ArrayList<>(java.util.Arrays.asList(items));
         if (touch) choices.add(1,"Screen size · "+SIZES[screenSize()]);
         new AlertDialog.Builder(this).setTitle("Battles of Prince of Persia")
@@ -323,7 +327,8 @@ public final class GameActivity extends SDLActivity {
                     configure(mLayout.getRootWindowInsets());
                 } else if (which == 8) {
                     prefs.edit().putBoolean("tips",!tips).apply();
-                } else if (which == 9) { closing = true; nativeCommand(5); }
+                } else if (which == 9) showAudioMode();
+                else if (which == 10) { closing = true; nativeCommand(5); }
             }).setOnDismissListener(d -> {
                 if (submenuOpen) return;
                 menuOpen = false;
@@ -334,6 +339,20 @@ public final class GameActivity extends SDLActivity {
         submenuOpen=false;
         menuOpen=false;
         if (!closing && nativeReady) { nativeCommand(0); immersive(); }
+    }
+    private void showAudioMode() {
+        submenuOpen=true;
+        String[] options = {
+            "Natural · Original speed, may cut out under load",
+            "Classic · Smooth short gaps as in v0.2.3"
+        };
+        new AlertDialog.Builder(this).setTitle("Audio")
+            .setSingleChoiceItems(options,classicAudio()?1:0,(dialog,which) -> {
+                boolean classic=which==1;
+                prefs.edit().putBoolean("classic_audio",classic).apply();
+                nativeAudioMode(classic);
+                dialog.dismiss();
+            }).setOnDismissListener(d -> closeSubmenu()).show();
     }
     private void showScreenSize() {
         submenuOpen=true;
