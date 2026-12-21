@@ -71,7 +71,7 @@ public final class GameActivity extends SDLActivity {
     private static native void nativeConfigure(float density, int left, int top, int right, int bottom, boolean big, boolean touch, boolean longInspect, int size);
     private static native void nativeCommand(int command);
     private static native void nativeAudioMode(boolean classic);
-    private boolean classicAudio() { return prefs.getBoolean("classic_audio",false); }
+    private boolean classicAudio() { return prefs.getBoolean("classic_audio",true); }
     private static native String nativeStatus();
     private static native int nativeHint(int[] bounds);
     private TextView hint;
@@ -277,6 +277,7 @@ public final class GameActivity extends SDLActivity {
         if (focused && nativeReady && !menuOpen) immersive();
     }
     @Override protected void onPause() {
+        resumed=false;
         handler.removeCallbacks(refreshHint);
         if (hint!=null) { hint.setVisibility(View.GONE);lastHint=0; }
         if (nativeReady) { chooseTool(NORMAL); nativeCommand(1); }
@@ -285,6 +286,7 @@ public final class GameActivity extends SDLActivity {
     }
     @Override protected void onResume() {
         super.onResume();
+        resumed=true;
         handler.removeCallbacks(sampleThermal);
         if (nativeReady && !closing) handler.post(sampleThermal);
         if (nativeReady && !menuOpen && !closing) { nativeCommand(0); immersive(); }
@@ -301,7 +303,7 @@ public final class GameActivity extends SDLActivity {
         boolean tips = prefs.getBoolean("tips",true);
         boolean touch=touchMode();
         String[] items = {"Resume", touch ? "Show original DS controls" : "Use touch controls",
-                "Quick save", "Load quick save", "Export game save", "Export runtime log",
+                "Quick save", "Load quick save", "Save backups", "Export runtime log",
                 "Touch guide", touch ? (longInspect() ? "Use normal holds for cards" : "Enable long press to inspect") :
                 (big ? "Move controls below screens" : "Use side controls when wide"),
                 tips ? "Hide tutorial touch hints" : "Show tutorial touch hints",
@@ -316,9 +318,8 @@ public final class GameActivity extends SDLActivity {
                     prefs.edit().putBoolean("touch_mode", !touch).apply();
                     configure(mLayout.getRootWindowInsets());
                 } else if (which == 2 || which == 3) {
-                    nativeCommand(which);
-                    pollStatus(0);
-                } else if (which == 4) export("game.sav", "Battles_of_Prince_of_Persia.sav");
+                    runSave(which);
+                } else if (which == 4) showBackups();
                 else if (which == 5) export("runtime.log", "Battles_of_Prince_of_Persia_Runtime.txt");
                 else if (which == 6) showGuide();
                 else if (which == 7) {
@@ -338,13 +339,13 @@ public final class GameActivity extends SDLActivity {
     private void closeSubmenu() {
         submenuOpen=false;
         menuOpen=false;
-        if (!closing && nativeReady) { nativeCommand(0); immersive(); }
+        if (!closing && nativeReady && resumed) { nativeCommand(0); immersive(); }
     }
     private void showAudioMode() {
         submenuOpen=true;
         String[] options = {
             "Natural · Original speed, may cut out under load",
-            "Classic · Smooth short gaps as in v0.2.3"
+            "Classic (default) · Smooth short gaps"
         };
         new AlertDialog.Builder(this).setTitle("Audio")
             .setSingleChoiceItems(options,classicAudio()?1:0,(dialog,which) -> {
@@ -376,13 +377,121 @@ public final class GameActivity extends SDLActivity {
             "Menu or Android Back opens saves and settings. Switch to original DS controls here at any time.")
             .setPositiveButton("Resume",null).setOnDismissListener(d -> closeSubmenu()).show();
     }
-    private void pollStatus(int tries) {
-        handler.postDelayed(() -> {
-            if (!nativeReady || isFinishing()) return;
-            String status = nativeStatus();
-            if (!status.isEmpty()) Toast.makeText(this, status, Toast.LENGTH_LONG).show();
-            else if (tries < 30) pollStatus(tries + 1);
-        }, 100);
+    // Commands 12 through 16 match the ordered bits in mobile_quicksave.h.
+    private static final int IMPORT=12, UNDO=13, SLOT=14, POSITION=15, CARTRIDGE=16;
+    private static final int OPEN_BACKUP=21, SAVE_BACKUP=22;
+    private int pendingDocument;
+    private boolean resumed;
+
+    private void showBackups() {
+        submenuOpen=true;
+        String[] labels={"Back up current position (.nss)", "Export quick save · slot 1 (.nss)",
+                "Import quick save (.nss)", "Restore pre-import position", "Export in-game save (.sav)"};
+        int[] commands={POSITION,SLOT,IMPORT,UNDO,CARTRIDGE};
+        new AlertDialog.Builder(this).setTitle("Save backups")
+            .setItems(labels,(dialog,index) -> {
+                int cmd=commands[index];
+                if (cmd==IMPORT || cmd==UNDO) confirmRestore(cmd);
+                else runSave(cmd);
+            }).setNegativeButton("Cancel",(d,w)->closeSubmenu())
+            .setOnCancelListener(d->closeSubmenu()).show();
+    }
+
+    private void confirmRestore(int cmd) {
+        boolean importing=cmd==IMPORT;
+        new AlertDialog.Builder(this).setTitle(importing ? "Import quick save?" : "Restore pre-import position?")
+            .setMessage((importing
+                ? "Choose a trusted .nss file. Loading it replaces the previous recovery point with your current position."
+                : "Return to the position just before your last import. Unsaved play since then will be lost.")
+                + " Slot 1 stays unchanged until you use Quick save.")
+            .setPositiveButton(importing ? "Choose file" : "Restore",(d,w)->{
+                if (importing) openDocument(IMPORT);
+                else runSave(UNDO);
+            }).setNegativeButton("Cancel",(d,w)->closeSubmenu())
+            .setOnCancelListener(d->closeSubmenu()).show();
+    }
+
+    private void finishSave(String message) {
+        pendingDocument=0;
+        if (message!=null) Toast.makeText(this,message,Toast.LENGTH_LONG).show();
+        closeSubmenu();
+    }
+
+    private void runSave(int cmd) {
+        // Serialize commands until the game thread acknowledges the operation.
+        submenuOpen=true;
+        nativeCommand(cmd);
+        pollSave(cmd,0);
+    }
+
+    private void pollSave(int cmd,int tries) {
+        handler.postDelayed(()->{
+            if (!nativeReady || closing || isFinishing()) return;
+            if (!resumed) { pollSave(cmd,tries); return; }
+            String status=nativeStatus();
+            if (status.isEmpty()) {
+                if (tries<300) pollSave(cmd,tries+1);
+                else finishSave("No save confirmation received. Check your progress.");
+                return;
+            }
+            if (cmd==IMPORT) scratch(IMPORT).delete();
+            if (cmd>=SLOT && status.startsWith("OK ")) openDocument(cmd);
+            else finishSave(status.startsWith("OK ") ? status.substring(3) : status);
+        },100);
+    }
+
+    private File scratch(int cmd) {
+        return new File(getFilesDir(),"states/"+(cmd==IMPORT ? "incoming.nss" :
+                cmd==CARTRIDGE ? "outgoing.sav" : "outgoing.nss"));
+    }
+
+    private void openDocument(int cmd) {
+        pendingDocument=cmd;
+        boolean importing=cmd==IMPORT;
+        Intent intent=new Intent(importing ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType(importing ? "*/*" : "application/octet-stream");
+        if (!importing) {
+            String label=cmd==CARTRIDGE ? "game" : cmd==SLOT ? "slot1" : "position";
+            String date=new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",java.util.Locale.US).format(new java.util.Date());
+            intent.putExtra(Intent.EXTRA_TITLE,"BPOP-"+label+"-"+date+(cmd==CARTRIDGE ? ".sav" : ".nss"));
+        }
+        try { startActivityForResult(intent,importing ? OPEN_BACKUP : SAVE_BACKUP); }
+        catch (RuntimeException e) {
+            if (!importing) scratch(cmd).delete();
+            finishSave("Could not open the Android file picker.");
+        }
+    }
+
+    private void transferDocument(int request,int result,Intent data) {
+        final int cmd=pendingDocument;
+        pendingDocument=0;
+        if (cmd==0 || (cmd==IMPORT)!=(request==OPEN_BACKUP)) return;
+        final File file=scratch(cmd);
+        if (result!=RESULT_OK || data==null || data.getData()==null) {
+            file.delete();
+            finishSave(null);
+            return;
+        }
+        android.net.Uri uri=data.getData();
+        Toast.makeText(this,cmd==IMPORT ? "Checking backup…" : "Saving backup…",Toast.LENGTH_SHORT).show();
+        new Thread(()->{
+            try (InputStream in=cmd==IMPORT ? getContentResolver().openInputStream(uri) : new FileInputStream(file);
+                 OutputStream out=cmd==IMPORT ? new FileOutputStream(file) : getContentResolver().openOutputStream(uri,"wt")) {
+                SaveTransfer.copy(in,out,cmd!=CARTRIDGE);
+            } catch (Exception e) {
+                file.delete();
+                handler.post(()->{
+                    if (nativeReady && !closing) finishSave("Backup failed. "+e.getMessage());
+                });
+                return;
+            }
+            if (cmd!=IMPORT) file.delete();
+            handler.post(()->{
+                if (!nativeReady || closing || isFinishing()) return;
+                if (cmd==IMPORT) runSave(IMPORT);
+                else finishSave("Backup exported.");
+            });
+        },"SaveTransfer").start();
     }
     private void export(String source, String name) {
         File file = new File(getFilesDir(), source);
@@ -394,6 +503,10 @@ public final class GameActivity extends SDLActivity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request==OPEN_BACKUP || request==SAVE_BACKUP) {
+            transferDocument(request,result,data);
+            return;
+        }
         if (request != EXPORT || result != RESULT_OK || data == null || exportFile == null) return;
         try (InputStream in = new FileInputStream(exportFile);
              OutputStream out = getContentResolver().openOutputStream(data.getData())) {
