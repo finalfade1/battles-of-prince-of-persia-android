@@ -34,6 +34,45 @@ int main() {
         assert(block[i*2] == samples[2*((wrap+i)%capacity)]);
         assert(block[i*2+1] == -block[i*2]);
     }
+    // Protect a single DS frame of queued stereo audio. Poison unused
+    // ring entries differently and require byte-for-byte identical results.
+    for (unsigned available : {544u,547u,548u,639u,640u,767u,768u,1023u}) {
+        auto other = samples;
+        for (unsigned i=available; i<frames; ++i) {
+            other[2*((wrap+i)%capacity)] = 32767;
+            other[2*((wrap+i)%capacity)+1] = -32768;
+        }
+        auto check = block;
+        check.fill(123);
+        BpopStretch a{}, b{};
+        unsigned n = a.process(samples.data(),capacity,wrap,available,block.data(),frames);
+        assert(n > 0 && n <= available);
+        assert(n == b.process(other.data(),capacity,wrap,available,check.data(),frames));
+        assert(block == check);
+        assert(block[2*frames-2] == samples[2*((wrap+n-1)%capacity)]);
+        for(unsigned i=0; i<frames; ++i) assert(block[i*2] == -block[i*2+1]);
+    }
+    assert(stretch.process(samples.data(),capacity,wrap,543,block.data(),frames)==0);
+    // With regular 50 fps production, periodically drop to 41 fps for
+    // two seconds. No device, game data or private logs are required.
+    {
+        BpopStretch slow{};
+        unsigned cursor=wrap, pending=8192, clock=0;
+        for (unsigned t=0; t<rate*60/frames; ++t) {
+            unsigned n=slow.process(samples.data(),capacity,cursor,pending,block.data(),frames);
+            if (!n) n=frames;
+            assert(n <= pending && n > 0);
+            pending-=n;
+            cursor=(cursor+n)%capacity;
+            const unsigned fps = t%320 < 64 ? 41 : 50;
+            clock+=frames*fps;
+            pending+=547*(clock/rate);
+            clock%=rate;
+            assert(pending < capacity);
+        }
+        assert(slow.process(samples.data(),capacity,cursor,8192,block.data(),frames)==0);
+        assert(slow.credit==0);
+    }
     // Synthetic ten seconds with a slow producer. Use the device's actual
     // callback size and frequency. No game or phone runtime is simulated.
     unsigned read=wrap, queued=8192, starved=0, raw_queue=queued, raw_starved=0;

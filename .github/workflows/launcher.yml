@@ -2,7 +2,7 @@ name: Android launcher check
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/long-session-audio-024]
+    branches: [main]
     paths:
       - 'android/**'
       - 'tools/build_launcher.sh'
