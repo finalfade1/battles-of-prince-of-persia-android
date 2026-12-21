@@ -1,14 +1,37 @@
-# Controls for Battles of Prince of Persia 0.2.5
+# Controls for Battles of Prince of Persia 0.2.6
 
 ## Audio
 
 Open **Menu → Audio** from either control layout. The selection takes
 effect when play resumes, and Android remembers it between sessions.
 
-- **Natural** (default) plays the original samples once at their original
-  rate. If the phone falls behind, a brief gap can occur.
-- **Classic** uses the v0.2.3 setting. It can smooth over short dips by
-  repeating part of a sound, which can make music waver.
+- **Classic** (default) smooths short dips using the same setting as
+  v0.2.3. It can make music waver when audio runs low.
+- **Natural** plays each original sample once at its original rate.
+  If the phone falls behind, a brief gap can occur.
+
+An explicit choice carries over when updating the app.
+
+## Keeping a campaign safe
+
+Use **Menu → Quick save** to overwrite slot 1 and **Load quick save**
+to resume it. Choose **Menu → Save backups** to use Android's file picker.
+Keep a copy outside the app before changing phones or uninstalling.
+
+| Option | What it does |
+| --- | --- |
+| Back up current position | Saves exactly where you paused to a new `.nss` file, leaving slot 1 alone. |
+| Export quick save | Copies your last slot 1 snapshot, even if you're now elsewhere in the game. |
+| Import quick save | Loads a compatible `.nss` from a trusted source. Use Quick save afterward to keep this position in slot 1. |
+| Restore pre-import position | Returns to where you were before the most recent successful import. This discards unsaved play after that import. |
+| Export in-game save | Copies the current 8 KiB cartridge data to a `.sav` file. It contains only progress saved by the game's own save feature. |
+
+Only one pre-import position is retained on the device. A failed validation
+leaves that position and slot 1 intact. Snapshots require a matching game
+and runtime identity. The app imports `.nss` files only. After loading a
+snapshot the runtime protects the existing cartridge file from being
+overwritten by older progress. Keep using Quick save or back up your current
+position before quitting that session.
 
 ## How to play
 
@@ -84,8 +107,8 @@ is on the right. The original DS controls retain their existing layout.
   a card or unit. The normal-hold option keeps Inspect available on the toolbar.
 - Toolbar taps request system haptic feedback. There is no game-state
   detection that would identify a successful attack or selection.
-- No network or multiplayer feature is added. Saving, loading, log export
-  and ordinary cartridge saving follow the 0.1.3 paths.
+- No network or multiplayer feature is added. The app only opens a document
+  you select for backup or import.
 
 ## Evidence and remaining checks
 

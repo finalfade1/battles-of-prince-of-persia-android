@@ -1,5 +1,30 @@
 # Battles of Prince of Persia for Android
 
+## Android 0.2.6 test build
+
+The 0.2.5 phone session sounded smoother after switching to Classic.
+Classic now applies when no preference has been saved. The callback
+and queue policy are unchanged from 0.2.5. Natural remains selectable.
+
+The session loaded slot 1 and later saved it successfully. Loading a
+snapshot deliberately detaches the running session from the cartridge
+file on disk. Exporting that file could therefore return older progress.
+The [backup menu](CONTROLS.md#keeping-a-campaign-safe) can now export a
+full snapshot or the live cartridge data. It also supports loading a
+compatible snapshot and returning to the pre-import position. These
+operations leave slot 1 untouched.
+
+The [host tests](validation/v0.2.6/host-tests.txt) use synthetic processor
+state and cartridge data. They cover restoration, invalid imports, file
+transfers and audio output. The [package checks](validation/v0.2.6/packaging-checks.json)
+compare the signing certificate and runtime identity with the previous build.
+
+On Android, first export slot 1 and load the existing quick save. Back up
+a recognizable position, move to another screen, then import that file.
+Check both the imported position and Restore pre-import position before
+overwriting slot 1. Listen during sustained play and after resuming from
+the file picker. Device testing is pending.
+
 ## Android 0.2.5 test build
 
 The 0.2.4 phone test produced audible warbling and slower music. Over
