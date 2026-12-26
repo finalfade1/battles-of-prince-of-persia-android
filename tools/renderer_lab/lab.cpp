@@ -27,7 +27,7 @@ struct Scene {
     unsigned width, count;
     unsigned disp, flags;
 };
-enum : unsigned { Dense=1, Textured=2, Diverse=4, Empty=8, Occluded=16, Visible=32, Equal=64, Shaded=128, FlatW=256, OpaqueMix=512 };
+enum : unsigned { Dense=1, Textured=2, Diverse=4, Empty=8, Occluded=16, Visible=32, Equal=64, Shaded=128, FlatW=256, OpaqueMix=512, TextureMix=1024, TextureReuse=2048 };
 constexpr Scene scenes[] = {
     {"light triangles",256,32,0,0},
     {"dense overlap",256,160,(1u<<3)|(1u<<4)|(1u<<5),Dense|Diverse},
@@ -41,6 +41,8 @@ constexpr Scene scenes[] = {
     {"equal Z and W depth",256,256,(1u<<0)|(1u<<3)|(1u<<4),Textured|Diverse|Equal},
     {"opaque linear layers",256,48,0,Dense|Visible|FlatW},
     {"opaque mixed gates",256,96,(1u<<3)|(1u<<4)|(1u<<5),Dense|Diverse|OpaqueMix},
+    {"visible magnified texture",256,48,(1u<<0)|(1u<<3),Dense|Visible|TextureReuse},
+    {"mixed texture formats",256,160,(1u<<0)|(1u<<1)|(1u<<3)|(1u<<4)|(1u<<7),Textured|Diverse|Shaded|TextureMix},
     {"empty recovery",256,0,0,Empty},
 };
 static constexpr unsigned Height=192;
@@ -67,6 +69,14 @@ struct Fixture {
         for(unsigned y=0;y<8;++y) for(unsigned x=0;x<8;++x) {
             uint16_t v=static_cast<uint16_t>(0x8000u|((x*4u)&31u)|((y*4u&31u)<<5)|((((x+y)%8)*4u)<<10));
             std::memcpy(gpu.VRAMFlat_Texture+(y*8+x)*2,&v,2);
+        }
+        // Isolated synthetic texture slots, addresses and palette content.
+        // Change every fresh frame, never change while a worker is active.
+        if(s.flags&TextureMix) {
+            std::mt19937 bits(0x79aa3u+frame);
+            for(unsigned i=0x1000;i<0x5000;++i) gpu.VRAMFlat_Texture[i]=static_cast<u8>(bits());
+            for(unsigned i=0x20000;i<0x22800;++i) gpu.VRAMFlat_Texture[i]=static_cast<u8>(bits());
+            for(unsigned i=0;i<0x20000;++i) gpu.VRAMFlat_TexPal[i]=static_cast<u8>(bits());
         }
         vertices.assign(s.count,{});
         polygons.assign(s.count,{});
@@ -103,6 +113,10 @@ struct Fixture {
                 v.FinalColor[2]=int((rng()%32)*16+15);
                 v.TexCoords[0]=static_cast<int16_t>((j%2)*112);
                 v.TexCoords[1]=static_cast<int16_t>((j/2)*112);
+                if(s.flags&TextureMix) {
+                    v.TexCoords[0]=static_cast<s16>((j%2)*768-256+int(i%31));
+                    v.TexCoords[1]=static_cast<s16>((j/2)*640-192-int(i%17));
+                }
                 p.Vertices[j]=&v;
                 p.FinalZ[j]=static_cast<int32_t>(0x050000u+(i%128u)*0x5000u+(j%2)*0x100u);
                 p.FinalW[j]=(s.flags&FlatW)?0x1000:0x1000+(int((i+j)%4)*0x80);
@@ -129,6 +143,14 @@ struct Fixture {
             if(s.flags&OpaqueMix) {p.Attr|=(i%4u)<<4;p.TexParam=7u<<26;} // texture parameter present but disabled; all blend modes
             if((s.flags&Shaded)&&i%5==0)p.Attr|=1u<<11;
             if((s.flags&Textured)&&i%2==0)p.TexParam=7u<<26; // 8x8 direct color
+            if(s.flags&TextureReuse) p.TexParam=7u<<26;
+            if(s.flags&TextureMix) {
+                unsigned format=1+i%7;
+                p.TexParam=(format<<26)|((0x1000+0x800*(format-1))>>3)|((i%16u)<<16)
+                           | ((i%2u)<<20) | (((i/2)%2u)<<23) | (((i/4)%2u)<<29);
+                p.TexPalette=(i%31u)*8;
+                p.Attr=(p.Attr&~0x30u)|((i%4u)<<4);
+            }
             // Ordered shadow mask followed by a shadow polygon, same geometry
             // mechanisms as other test polygons. Random synthetic scene only.
             if((s.flags&Diverse)&&i%67==1) {p.IsShadowMask=true;p.Attr=(p.Attr&0x00ffffcfu)|(3u<<4);}
@@ -138,6 +160,58 @@ struct Fixture {
         for(unsigned i=s.count;i<g.RenderPolygonRAM.size();++i)g.RenderPolygonRAM[i]=nullptr;
     }
 };
+// Direct production shader A/B sequence tests: all seven texture formats,
+// signed/fractional coordinate aliases, clamp/repeat/flip, blend modes,
+// palette/texture mutation across separate sequences, transparent color zero.
+std::string test_texture_sequences() {
+    auto nds=std::make_unique<NDS>();
+    auto a=std::make_unique<ReferenceSoftRenderer>();
+    auto b=std::make_unique<SoftRenderer>();
+    auto& gpu=nds->GPU;
+    std::mt19937 rng(0x93c247u);
+    constexpr unsigned N=96;
+    std::array<s16,N*2> st{};
+    std::array<u32,N> rgb{},outa{},outb{};
+    uint64_t count=0, groups=0, hash=1469598103934665603ull;
+    for(unsigned generation=0;generation<2;++generation) {
+        for(auto& v:gpu.VRAMFlat_Texture) v=static_cast<u8>(rng());
+        for(auto& v:gpu.VRAMFlat_TexPal) v=static_cast<u8>(rng());
+        for(unsigned i=0;i<32;++i) gpu.GPU3D.RenderToonTable[i]=static_cast<u16>(rng()&0x7fff);
+        for(unsigned format=1;format<=7;++format)
+        for(unsigned wrap=0;wrap<16;++wrap)
+        for(unsigned blend=0;blend<4;++blend)
+        for(unsigned highlight=0;highlight<2;++highlight)
+        for(unsigned zero=0;zero<2;++zero)
+        for(unsigned alpha:{0u,12u,31u}) {
+            Polygon p{};
+            p.Attr=(blend<<4)|(alpha<<16);
+            const unsigned widthExp=(wrap+blend)%8, heightExp=(wrap+format)%8;
+            const unsigned base=(wrap%3==0)?0xffffu-unsigned(rng()%8):unsigned(rng()&0xffffu);
+            p.TexParam=(format<<26)|(zero<<29)|(wrap<<16)|(widthExp<<20)|(heightExp<<23)|base;
+            p.TexPalette=rng()&0x1fffu;
+            gpu.GPU3D.RenderDispCnt=1|(highlight<<1);
+            for(unsigned i=0;i<N;i+=4) {
+                const int sx=int(rng()%4096)-2048, ty=int(rng()%4096)-2048;
+                const int x=(i==0)?-2048:(i==4?2047:sx);
+                const int y=(i==0)?2047:(i==4?-2048:ty);
+                for(unsigned k=0;k<4;++k) {
+                    st[2*(i+k)]=static_cast<s16>(x*16+int(rng()%16));
+                    st[2*(i+k)+1]=static_cast<s16>(y*16+int(rng()%16));
+                    rgb[i+k]=(rng()&63u)|((rng()&63u)<<8)|((rng()&63u)<<16);
+                }
+            }
+            a->LabShadeSequence(gpu,p,st.data(),rgb.data(),N,outa.data());
+            b->LabShadeSequence(gpu,p,st.data(),rgb.data(),N,outb.data());
+            for(unsigned i=0;i<N;++i) {
+                if(outa[i]!=outb[i]) return "FAIL: exact texture shader sequence format="+std::to_string(format)+" wrap="+std::to_string(wrap)+" pixel="+std::to_string(i);
+                hash=(hash^outa[i])*1099511628211ull; ++count;
+            }
+            ++groups;
+        }
+    }
+    std::ostringstream o; o<<"PASS: exact shader sample sequences, formats=7 groups="<<groups<<" samples="<<count<<" digest="<<std::hex<<hash<<"\n";
+    return o.str();
+}
 enum Mode { Inline, Jump, Stream };
 const char* mode_name(Mode mode) { return mode==Inline?"inline":mode==Jump?"threaded-jump":"threaded-stream"; }
 template<class Renderer>
@@ -231,6 +305,8 @@ std::string run_renderer_lab(unsigned trials) {
     constexpr unsigned warmups=2;
     const auto fence_status=test_scanline_fence();
     if(fence_status.rfind("PASS:",0)!=0)return fence_status;
+    const auto tex_status=test_texture_sequences();
+    if(tex_status.rfind("PASS:",0)!=0)return tex_status;
     uint64_t live_rows=0;
     uint64_t frames=0,pixels=0; uint64_t combined=1469598103934665603ull;
     // In each mode the A and B paths receive the same frames, with order
@@ -316,6 +392,6 @@ std::string run_renderer_lab(unsigned trials) {
     header<<"PASS: actual renderer color + attribute + depth (both layers) parity\n"
           <<"frames="<<frames<<" pixel_positions="<<pixels
           <<" buffer_words_compared="<<pixels*6<<" live_rows_checked="<<live_rows<<" digest="<<std::hex<<combined<<std::dec<<"\n"
-          <<fence_status<<"029 control / 030 candidate, milliseconds; synthetic scenes only; cpu=renderer thread CPU time\n";
+          <<fence_status<<tex_status<<"030 control / 031 candidate, milliseconds; synthetic scenes only; cpu=renderer thread CPU time\n";
     return header.str()+out.str();
 }
