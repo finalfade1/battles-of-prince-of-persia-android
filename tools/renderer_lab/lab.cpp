@@ -3,7 +3,9 @@
 #include "NDS.h"
 #include "GPU3D_Soft.h"
 #include "ReferenceSoftRenderer.h"
-#include "mobile_audio.h"
+#include "fence_test.h"
+#include <thread>
+#include <time.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -133,12 +135,40 @@ struct Fixture {
         for(unsigned i=s.count;i<g.RenderPolygonRAM.size();++i)g.RenderPolygonRAM[i]=nullptr;
     }
 };
+enum Mode { Inline, Jump, Stream };
+const char* mode_name(Mode mode) { return mode==Inline?"inline":mode==Jump?"threaded-jump":"threaded-stream"; }
 template<class Renderer>
-void render(Renderer& r,GPU& gpu) {
+void render(Renderer& r,GPU& gpu,Mode mode) {
     r.RenderFrame(gpu);
-    // Reading a later row before VCount144 exercises scanline-ready signaling.
-    (void)r.GetLine(80);
+    if(mode==Stream) {
+        // Emulate a consumer asking for every scanline as it becomes needed.
+        for(unsigned y=0;y<Height;++y) (void)r.GetLine(y);
+    } else
+        (void)r.GetLine(80);
     r.VCount144(gpu);
+}
+template<class Renderer>
+bool validate_live_rows(Renderer& r,GPU& gpu,unsigned width,Mode mode) {
+    std::vector<unsigned> rows;
+    if(mode==Stream) for(unsigned y=0;y<Height;++y)rows.push_back(y);
+    else rows={80,0,32,127,80,190,191};
+    std::vector<uint32_t> snapshot(rows.size()*width*6);
+    r.RenderFrame(gpu);
+    for(unsigned i=0;i<rows.size();++i) {
+        auto y=rows[i]; (void)r.GetLine(y);
+        for(unsigned layer=0;layer<2;++layer) for(unsigned channel=0;channel<3;++channel) {
+            auto dst=snapshot.data()+(i*6+layer*3+channel)*width;
+            std::copy_n(r.LabLine(y,layer,channel),width,dst);
+        }
+    }
+    r.VCount144(gpu);
+    // A prematurely released line would differ from its finalized snapshot.
+    for(unsigned i=0;i<rows.size();++i)
+      for(unsigned layer=0;layer<2;++layer) for(unsigned channel=0;channel<3;++channel) {
+          auto src=snapshot.data()+(i*6+layer*3+channel)*width;
+          if(!std::equal(src,src+width,r.LabLine(rows[i],layer,channel))) return false;
+      }
+    return true;
 }
 struct Digest { uint64_t color=1469598103934665603ull, attr=1469598103934665603ull; unsigned changed=0; };
 template<class A,class B>
@@ -166,10 +196,18 @@ bool compare_frame(A& a,B& b,unsigned width,Digest& d,std::string& mismatch) {
     }
     return true;
 }
+struct Timing { double wall, cpu; };
+static uint64_t thread_cpu_ns() {
+    timespec t{};clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t);
+    return uint64_t(t.tv_sec)*1000000000ull+uint64_t(t.tv_nsec);
+}
 template<class Renderer>
-double measure(Renderer& r,GPU& gpu) {
-    auto t=Clock::now();render(r,gpu);
-    return std::chrono::duration<double,std::milli>(Clock::now()-t).count();
+Timing measure(Renderer& r,GPU& gpu,Mode mode) {
+    const auto cpu0=mode==Inline?thread_cpu_ns():0;
+    auto t=Clock::now();render(r,gpu,mode);
+    const double wall=std::chrono::duration<double,std::milli>(Clock::now()-t).count();
+    const double cpu=(mode==Inline?thread_cpu_ns()-cpu0:r.LabWorkerCpuNs())/1e6;
+    return {wall,cpu};
 }
 struct Stats {
     std::vector<double> samples;
@@ -177,32 +215,25 @@ struct Stats {
     double max() const { return *std::max_element(samples.begin(),samples.end()); }
     double p95() const {auto c=samples;std::sort(c.begin(),c.end());return c[(c.size()*95+99)/100-1];}
 };
-static void summary(std::ostringstream& o,const char* mode,const char* scene,const Stats& a,const Stats& b) {
+static void summary(std::ostringstream& o,const char* mode,const char* scene,const Stats& a,const Stats& b,const Stats& ac,const Stats& bc) {
     o<<mode<<" | "<<scene<<" | n="<<a.samples.size()
      <<" | median_ms="<<a.median()<<"/"<<b.median()
      <<" | p95_ms="<<a.p95()<<"/"<<b.p95()
-     <<" | peak_ms="<<a.max()<<"/"<<b.max()<<"\n";
+     <<" | peak_ms="<<a.max()<<"/"<<b.max()<<" | cpu_median_ms="<<ac.median()<<"/"<<bc.median()<<" | cpu_p95_ms="<<ac.p95()<<"/"<<bc.p95()<<"\n";
 }
 }
 std::string run_renderer_lab(unsigned trials) {
     std::ostringstream out;out<<std::fixed<<std::setprecision(3);
     const unsigned passes=std::max(1u,std::min(trials,60u));
     constexpr unsigned warmups=2;
-    // Check exact integer Z interpolation independently, including both
-    // gradient signs, equal depths and zero-width spans.
-    std::mt19937 zrng(0x0285a1u);
-    constexpr unsigned ztests=250000;
-    for(unsigned i=0;i<ztests;++i) {
-        int x0=int(zrng()%1024)-512, len=int(zrng()%449), x1=x0+len;
-        int z0=int(zrng()&0xffffff), z1=i%11?int(zrng()&0xffffff):z0;
-        int x=x0+int(zrng()%unsigned(len+1));
-        if(ReferenceSoftRenderer::LabZ(x0,x1,z0,z1,x)!=SoftRenderer::LabZ(x0,x1,z0,z1,x))
-            return "FAIL: prepared Z interpolation parity at case "+std::to_string(i);
-    }
+    const auto fence_status=test_scanline_fence();
+    if(fence_status.rfind("PASS:",0)!=0)return fence_status;
+    uint64_t live_rows=0;
     uint64_t frames=0,pixels=0; uint64_t combined=1469598103934665603ull;
     // In each mode the A and B paths receive the same frames, with order
     // alternated to mitigate warm-up bias; each runs its own independent GPU.
-    for(bool threaded:{false,true}) {
+    for(Mode mode:{Inline,Jump,Stream}) {
+        const bool threaded=mode!=Inline;
         Fixture a,b;
         auto base=std::make_unique<ReferenceSoftRenderer>();
         auto opt=std::make_unique<SoftRenderer>();
@@ -212,23 +243,25 @@ std::string run_renderer_lab(unsigned trials) {
             base->SetThreaded(true,a.gpu);opt->SetThreaded(true,b.gpu);
             base->VCount144(a.gpu);opt->VCount144(b.gpu);
         }
-        std::array<Stats, std::size(scenes)> baseline_stats,candidate_stats;
+        std::array<Stats, std::size(scenes)> baseline_stats,candidate_stats,base_cpu,cand_cpu;
         // Follow each heavy scene with an empty frame and then a light frame
         // to check no stale indexed state leaks across changes in workload.
-        Stats recovery_a,recovery_b;
+        Stats recovery_a,recovery_b,recovery_ac,recovery_bc;
         for(unsigned pass=0;pass<passes+warmups;++pass) for(unsigned si=0;si<std::size(scenes);++si) {
             const auto& s=scenes[si];
             base->SetRenderWidth(s.width);opt->SetRenderWidth(s.width);
             a.set(s,pass);b.set(s,pass);
-            double ba_time,ca_time;
+            Timing ba_time{},ca_time{};
             if((pass+si)%2==0) {
-                ba_time=measure(*base,a.gpu);ca_time=measure(*opt,b.gpu);
+                ba_time=measure(*base,a.gpu,mode);ca_time=measure(*opt,b.gpu,mode);
             } else {
-                ca_time=measure(*opt,b.gpu);ba_time=measure(*base,a.gpu);
+                ca_time=measure(*opt,b.gpu,mode);ba_time=measure(*base,a.gpu,mode);
             }
             if(pass>=warmups) {
-                baseline_stats[si].samples.push_back(ba_time);
-                candidate_stats[si].samples.push_back(ca_time);
+                baseline_stats[si].samples.push_back(ba_time.wall);
+                candidate_stats[si].samples.push_back(ca_time.wall);
+                base_cpu[si].samples.push_back(ba_time.cpu);
+                cand_cpu[si].samples.push_back(ca_time.cpu);
             }
             Digest d;std::string mismatch;
             if(!compare_frame(*base,*opt,s.width,d,mismatch))
@@ -237,16 +270,26 @@ std::string run_renderer_lab(unsigned trials) {
             combined=(combined^d.color)*1099511628211ull;combined=(combined^d.attr)*1099511628211ull;++frames;pixels+=s.width*Height;
             // Identical-frame fast path (cache reuse) in both implementations.
             a.gpu.GPU3D.RenderFrameIdentical=true;b.gpu.GPU3D.RenderFrameIdentical=true;
-            render(*base,a.gpu);render(*opt,b.gpu);Digest reused;
+            render(*base,a.gpu,mode);render(*opt,b.gpu,mode);Digest reused;
             if(!compare_frame(*base,*opt,s.width,reused,mismatch)||d.color!=reused.color||d.attr!=reused.attr)
                 return "FAIL: identical-frame cache parity "+std::string(s.name)+" "+mismatch+"\n"+out.str();
             ++frames;pixels+=s.width*Height;
+            if(threaded && pass==0) {
+                // Check live line readiness on a fresh frame, and on cache reuse.
+                for(bool cached:{false,true}) {
+                    if(!cached) { a.set(s,pass); b.set(s,pass); }
+                    else {a.gpu.GPU3D.RenderFrameIdentical=true;b.gpu.GPU3D.RenderFrameIdentical=true;}
+                    if(!validate_live_rows(*base,a.gpu,s.width,mode)||!validate_live_rows(*opt,b.gpu,s.width,mode))
+                        return "FAIL: premature live scanline: "+std::string(s.name);
+                    live_rows+=2*(mode==Stream?Height:7);
+                }
+            }
             if(si>=1&&si+1<std::size(scenes)) {
                 const auto& light=scenes[std::size(scenes)-1];a.set(light,pass);b.set(light,pass);
-                double ar,br;
-                if((pass+si)%2==0) { ar=measure(*base,a.gpu);br=measure(*opt,b.gpu); }
-                else { br=measure(*opt,b.gpu);ar=measure(*base,a.gpu); }
-                if(pass>=warmups) { recovery_a.samples.push_back(ar);recovery_b.samples.push_back(br); }
+                Timing ar{},br{};
+                if((pass+si)%2==0) { ar=measure(*base,a.gpu,mode);br=measure(*opt,b.gpu,mode); }
+                else { br=measure(*opt,b.gpu,mode);ar=measure(*base,a.gpu,mode); }
+                if(pass>=warmups) { recovery_a.samples.push_back(ar.wall);recovery_b.samples.push_back(br.wall);recovery_ac.samples.push_back(ar.cpu);recovery_bc.samples.push_back(br.cpu); }
                 Digest cleared;
                 if(!compare_frame(*base,*opt,s.width,cleared,mismatch)||cleared.changed!=0)
                     return "FAIL: post-heavy recovery "+mismatch+"\n"+out.str();
@@ -254,14 +297,18 @@ std::string run_renderer_lab(unsigned trials) {
             }
         }
         for(unsigned si=0;si<std::size(scenes);++si)
-            summary(out,threaded?"threaded":"inline",scenes[si].name,baseline_stats[si],candidate_stats[si]);
-        summary(out,threaded?"threaded":"inline","post-heavy empty",recovery_a,recovery_b);
+            summary(out,mode_name(mode),scenes[si].name,baseline_stats[si],candidate_stats[si],base_cpu[si],cand_cpu[si]);
+        summary(out,mode_name(mode),"post-heavy empty",recovery_a,recovery_b,recovery_ac,recovery_bc);
+        if(threaded) {
+            out<<mode_name(mode)<<" | scanline notification calls (all timed, warmup and live frames) | "
+              <<base->LabWakeCount()<<"/"<<opt->LabWakeCount()<<"\n";
+        }
         if(threaded) {base->SetThreaded(false,a.gpu);opt->SetThreaded(false,b.gpu);}
     }
     std::ostringstream header;
     header<<"PASS: actual renderer color + attribute + depth (both layers) parity\n"
           <<"frames="<<frames<<" pixel_positions="<<pixels
-          <<" buffer_words_compared="<<pixels*6<<" z_cases="<<ztests<<" digest="<<std::hex<<combined<<std::dec<<"\n"
-          <<"027 control / 028 candidate, milliseconds; synthetic scenes only\n";
+          <<" buffer_words_compared="<<pixels*6<<" live_rows_checked="<<live_rows<<" digest="<<std::hex<<combined<<std::dec<<"\n"
+          <<fence_status<<"028 control / 029 candidate, milliseconds; synthetic scenes only; cpu=renderer thread CPU time\n";
     return header.str()+out.str();
 }

@@ -1,4 +1,4 @@
-package org.finalfade.ndslab028;
+package org.finalfade.ndslab029;
 
 import android.app.Activity;
 import android.content.ClipData;
@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
         layout.setPadding(dp(16),dp(16),dp(16),dp(16));
         TextView title=new TextView(this); title.setText("NDS Renderer Lab");
         title.setTextSize(26); title.setTypeface(null,Typeface.BOLD); layout.addView(title);
-        TextView body=new TextView(this); body.setText("027 control vs. 028 candidate · 30 repeats per scene\n"
+        TextView body=new TextView(this); body.setText("028 control vs. 029 candidate · 30 repeats per scene\n"
           +"Synthetic 3D geometry only. No game files, firmware, or saves are needed. Keep this app open until it finishes.");
         body.setTextSize(15); body.setPadding(0,dp(8),0,dp(12)); layout.addView(body);
         run=new Button(this);run.setText("Run benchmark");layout.addView(run);
@@ -52,7 +52,7 @@ public final class MainActivity extends Activity {
         report.setPadding(0,dp(8),0,dp(8));scroll.addView(report);
         layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         TextView source=new TextView(this);
-        source.setText("Generic melonDS rasterizer · GPL-3.0-or-later\nSource: github.com/finalfade1/battles-of-prince-of-persia-android/tree/perf/runtime-028-candidate/tools/renderer_lab");
+        source.setText("Generic melonDS rasterizer · GPL-3.0-or-later\nSource: github.com/finalfade1/battles-of-prince-of-persia-android/tree/perf/runtime-029-candidate/tools/renderer_lab");
         source.setTextSize(11);layout.addView(source);
         setContentView(layout);
         String previous=getPreferences(MODE_PRIVATE).getString("last_report","");
@@ -79,7 +79,7 @@ public final class MainActivity extends Activity {
             long began=SystemClock.elapsedRealtime();int before=thermal();String result;
             try { result=runNative(30); }
             catch(Throwable t) { result="FAIL: "+t; }
-            String full="NDS Renderer Lab / candidate 028\n"
+            String full="NDS Renderer Lab / candidate 029\n"
               +"Device: "+Build.MANUFACTURER+" "+Build.MODEL+"\n"
               +"Android: "+Build.VERSION.RELEASE+" (SDK "+Build.VERSION.SDK_INT+")\n"
               +"ABI: "+Arrays.toString(Build.SUPPORTED_ABIS)+"\n"

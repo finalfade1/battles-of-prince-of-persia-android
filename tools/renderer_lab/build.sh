@@ -17,16 +17,19 @@ import pathlib, re, sys
 v, out, root = map(pathlib.Path,sys.argv[1:])
 sys.path.insert(0,str(root/'tools'))
 from apply_nds_runtime_perf import CHANGES, apply_edit
-from apply_nds_raster_perf import transform_cpp, transform_header
+from apply_nds_raster_perf import transform_cpp as raster_cpp, transform_header as raster_header
+from apply_nds_sync_perf import transform_cpp as sync_cpp, transform_header as sync_header
 original=(v/'GPU3D_Soft.cpp').read_text()
 header=(v/'GPU3D_Soft.h').read_text()
 if '#include "NdsScanlineSchedule.h"' in original:
     raise SystemExit("Reference is already optimized; use pristine vendor source.")
-# Candidate 027 is the control; 028 adds only lazy raster work.
+# Candidate 028 is the control; 029 adds only scanline synchronization.
 for i,(old,new) in enumerate(CHANGES['vendor/melonds/GPU3D_Soft.cpp']):
     original=apply_edit(original,old,new,f'renderer:{i+1}')
-# Test-only accessors: no changes to the production class layout.
-def lab_header(data, prepared):
+original=raster_cpp(original)
+header=raster_header(header)
+# Test-only accessors and timing fields; do not ship these in the production patch.
+def lab_header(data, candidate):
     anchor="    void StopRenderThread();\n"
     if data.count(anchor)!=1: raise ValueError("lab accessor anchor")
     common="""    const u32* LabLine(int line, unsigned layer, unsigned channel) const
@@ -34,24 +37,33 @@ def lab_header(data, prepared):
         const u32* buf=channel==0?ColorBuffer:(channel==1?AttrBuffer:DepthBuffer);
         return buf+FirstPixelOffset+line*ScanlineWidth+layer*BufferSize;
     }
-    static s32 LabZ(s32 x0,s32 x1,s32 z0,s32 z1,s32 x)
-    {
-        Interpolator<0> interp(x0,x1,0x1000,0x1080);
+    uint64_t LabWakeCount() { return WAKE_IMPL; }
+    uint64_t LabWorkerCpuNs() const { return lab_worker_cpu_ns; }
+    uint64_t lab_worker_cpu_ns=0;
 """
-    body="        return interp.PrepareZSpan(z0,z1).At(x);\n" if prepared else "        interp.SetX(x); return interp.InterpolateZ(z0,z1,false);\n"
-    return data.replace(anchor,anchor+common+body+"    }\n",1)
+    common=common.replace("WAKE_IMPL","ScanlineFence.LabWakeCount()" if candidate else "Platform::LabPostCount(Sema_ScanlineCount)")
+    data=data.replace('#include "Platform.h"','#include "Platform.h"\n#include <time.h>\n#include <cstdint>\nnamespace melonDS::Platform { uint64_t LabPostCount(Semaphore*); }',1)
+    return data.replace(anchor,anchor+common,1)
+def lab_cpp(data):
+    # Native render-worker CPU time, only a pair of clock reads per frame.
+    first="        RenderThreadRendering = true;\n"
+    last="        Platform::Semaphore_Post(Sema_RenderDone);\n\n        RenderThreadRendering = false;"
+    if data.count(first)!=1 or data.count(last)!=1: raise ValueError("lab CPU clock anchors")
+    data=data.replace(first,first+"        timespec lab_start{}, lab_end{}; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &lab_start);\n",1)
+    data=data.replace(last,"        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &lab_end);\n        lab_worker_cpu_ns = uint64_t(lab_end.tv_sec-lab_start.tv_sec)*1000000000ull + int64_t(lab_end.tv_nsec-lab_start.tv_nsec);\n"+last,1)
+    return data
 # Rename the original class and exported helpers to avoid ODR conflicts.
-for name, data in [('h',lab_header(header,False)),('cpp',original)]:
+for name, data in [('h',lab_header(header,False)),('cpp',lab_cpp(original))]:
     data=re.sub(r'\bSoftRenderer\b','ReferenceSoftRenderer',data)
     data=data.replace('"GPU3D_Soft.h"','"ReferenceSoftRenderer.h"')
     data=re.sub(r'\bDepthTest_([A-Za-z_]+)\b',r'ReferenceDepthTest_\1',data)
     (out/'reference'/('ReferenceSoftRenderer.'+name)).write_text(data)
-candidate=transform_cpp(original)
+candidate=lab_cpp(sync_cpp(original))
 (out/'candidate'/'GPU3D_Soft.cpp').write_text(candidate)
-(out/'candidate'/'GPU3D_Soft.h').write_text(lab_header(transform_header(header),True))
+(out/'candidate'/'GPU3D_Soft.h').write_text(lab_header(sync_header(header),True))
 PY
 incs=(-I"$out/candidate" -I"$out/reference" -I"$vendor" -I"$root/native" -I"$lab")
-flags=(-std=c++17 -O2 -g -ffunction-sections -fdata-sections -fvisibility=hidden -fPIC -pthread)
+flags=(-DNDS_SCANLINE_FENCE_LAB=1 -std=c++17 -O2 -g -ffunction-sections -fdata-sections -fvisibility=hidden -fPIC -pthread)
 link=(-Wl,--gc-sections -pthread)
 if [[ ${SANITIZE:-0} == 1 ]]; then
   flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer)
