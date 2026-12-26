@@ -27,7 +27,7 @@ struct Scene {
     unsigned width, count;
     unsigned disp, flags;
 };
-enum : unsigned { Dense=1, Textured=2, Diverse=4, Empty=8, Occluded=16, Visible=32, Equal=64, Shaded=128 };
+enum : unsigned { Dense=1, Textured=2, Diverse=4, Empty=8, Occluded=16, Visible=32, Equal=64, Shaded=128, FlatW=256, OpaqueMix=512 };
 constexpr Scene scenes[] = {
     {"light triangles",256,32,0,0},
     {"dense overlap",256,160,(1u<<3)|(1u<<4)|(1u<<5),Dense|Diverse},
@@ -39,6 +39,8 @@ constexpr Scene scenes[] = {
     {"visible Z layers",256,64,0,Dense|Visible},
     {"dense textured blend",256,96,(1u<<0)|(1u<<1)|(1u<<3)|(1u<<4)|(1u<<5)|(1u<<7),Dense|Textured|Diverse|Shaded},
     {"equal Z and W depth",256,256,(1u<<0)|(1u<<3)|(1u<<4),Textured|Diverse|Equal},
+    {"opaque linear layers",256,48,0,Dense|Visible|FlatW},
+    {"opaque mixed gates",256,96,(1u<<3)|(1u<<4)|(1u<<5),Dense|Diverse|OpaqueMix},
     {"empty recovery",256,0,0,Empty},
 };
 static constexpr unsigned Height=192;
@@ -49,8 +51,8 @@ struct Fixture {
     std::vector<Polygon> polygons;
     void set(const Scene& s,unsigned frame) {
         auto& g=gpu.GPU3D;
-        g.RenderDispCnt=s.disp;
-        g.RenderAlphaRef=(s.flags&Shaded)?8:0;
+        g.RenderDispCnt=s.disp | ((s.flags&OpaqueMix)&&(frame%2)?(1u<<1):0);
+        g.RenderAlphaRef=(s.flags&OpaqueMix)?(frame%4==0?31:(frame%4==1?30:0)):((s.flags&Shaded)?8:0);
         g.RenderClearAttr1=0x3f1f0421;
         g.RenderClearAttr2=0x00007fff;
         g.RenderFogColor=0x1f000000u|0x4210u;
@@ -103,7 +105,7 @@ struct Fixture {
                 v.TexCoords[1]=static_cast<int16_t>((j/2)*112);
                 p.Vertices[j]=&v;
                 p.FinalZ[j]=static_cast<int32_t>(0x050000u+(i%128u)*0x5000u+(j%2)*0x100u);
-                p.FinalW[j]=0x1000+(int((i+j)%4)*0x80);
+                p.FinalW[j]=(s.flags&FlatW)?0x1000:0x1000+(int((i+j)%4)*0x80);
                 if(s.flags&Occluded) p.FinalZ[j]=0x10000+i*0x8000+j*0x1000;
                 if(s.flags&Visible) p.FinalZ[j]=0x800000-i*0x8000+j*0x800;
                 if(s.flags&Equal) p.FinalZ[j]=0x500000+(i%3)*0x100+(j%2)*0x100;
@@ -124,6 +126,7 @@ struct Fixture {
             if((s.flags&Diverse)&&i%11==0)p.Attr|=1u<<15;
             if((s.flags&Equal)&&i%3==0)p.Attr|=1u<<14;
             if((s.flags&Shaded)&&i%3==0)p.Attr|=2u<<4;
+            if(s.flags&OpaqueMix) {p.Attr|=(i%4u)<<4;p.TexParam=7u<<26;} // texture parameter present but disabled; all blend modes
             if((s.flags&Shaded)&&i%5==0)p.Attr|=1u<<11;
             if((s.flags&Textured)&&i%2==0)p.TexParam=7u<<26; // 8x8 direct color
             // Ordered shadow mask followed by a shadow polygon, same geometry
@@ -269,7 +272,8 @@ std::string run_renderer_lab(unsigned trials) {
             Digest d;std::string mismatch;
             if(!compare_frame(*base,*opt,s.width,d,mismatch))
                 return "FAIL: "+std::string(s.name)+" "+mismatch+"\n"+out.str();
-            if(s.count&&d.changed==0)return "FAIL: fixture rendered no polygon pixels: "+std::string(s.name);
+            if(a.gpu.GPU3D.RenderAlphaRef==31&&d.changed!=0)return "FAIL: alpha-ref 31 fixture drew a polygon";
+            if(s.count&&a.gpu.GPU3D.RenderAlphaRef<31&&d.changed==0)return "FAIL: fixture rendered no polygon pixels: "+std::string(s.name);
             combined=(combined^d.color)*1099511628211ull;combined=(combined^d.attr)*1099511628211ull;++frames;pixels+=s.width*Height;
             // Identical-frame fast path (cache reuse) in both implementations.
             a.gpu.GPU3D.RenderFrameIdentical=true;b.gpu.GPU3D.RenderFrameIdentical=true;
@@ -312,6 +316,6 @@ std::string run_renderer_lab(unsigned trials) {
     header<<"PASS: actual renderer color + attribute + depth (both layers) parity\n"
           <<"frames="<<frames<<" pixel_positions="<<pixels
           <<" buffer_words_compared="<<pixels*6<<" live_rows_checked="<<live_rows<<" digest="<<std::hex<<combined<<std::dec<<"\n"
-          <<fence_status<<"028 control / 029 candidate, milliseconds; synthetic scenes only; cpu=renderer thread CPU time\n";
+          <<fence_status<<"029 control / 030 candidate, milliseconds; synthetic scenes only; cpu=renderer thread CPU time\n";
     return header.str()+out.str();
 }

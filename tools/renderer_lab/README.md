@@ -1,18 +1,19 @@
-# Generic NDS renderer 028 / 029 synchronization A/B lab
+# Generic NDS renderer 029 / 030 opaque interior A/B lab
 
 The test uses the actual generic rasterizer, original synthetic scenes, and a
 test-only platform bridge with the same mutex/CV semaphore structure as the
 generic runner. It does not contain or execute game code, firmware, ROMs,
 title data, guest CPU logic, audio, 2D compositing or Android display rendering.
 
-The control includes the 027 and 028 generic changes. Candidate 029 replaces
-unconditional per-scanline semaphore posts and accumulated tokens with a
-demand-driven, line-specific readiness fence. Exact finalization order and
-frame-completion semaphore remain unchanged. It is opt-in, not a release.
+The control includes 027 raster scheduling, 028 exact depth and 029
+demand-driven scanline fence. Candidate 030 adds a narrow exact fast path for
+opaque untextured Z-buffer interiors without toon/highlight or shadow.
+All edge, W-depth, texture, blending, stencil and alpha-rejected pixels retain
+the normal path. Hidden-layer depth behavior is preserved. Opt-in, not a release.
 
-Test modes: inline (negative control), threaded-jump (request row 80 before
+Test modes: inline, threaded-jump (request row 80 before
 whole-frame completion, like the previous lab), threaded-stream (request
-every row immediately). Same original expanded 11 scenes; 2 warmups and 30
+every row immediately). 13 scenes including flat-W opaque layers, mixed texture-disable/blend/alpha gates; 2 warmups and 30
 measured pairs per scene/mode, alternating A/B. Full color, attribute and
 depth parity on both layers; extra copies taken while requested lines become
 available, checked against final rows for fresh and cached frames. A
@@ -41,7 +42,7 @@ export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.1.12297006
 bash tools/renderer_lab/android/build-apk.sh /path/to/vendor/ndsrecomp/runner /tmp/lab-apk
 ```
 
-App ID org.finalfade.ndslab029, SDK 28+, ARM64 and independent test key.
+App ID org.finalfade.ndslab030, SDK 28+, ARM64 and independent test key.
 No Android permissions. It does not modify game apps or saves. Run two
 cooled repetitions and share the entire report, including worker CPU time,
 notification counts, and p95 and peak wall time.

@@ -3,12 +3,13 @@ Contains the generic melonDS software rasterizer, baseline and optimized
 versions, and an independent synthetic geometry harness. No title assets,
 game logic, firmware or cartridge data are included.
 
-Corresponding source: https://github.com/finalfade1/battles-of-prince-of-persia-android/tree/perf/runtime-029-candidate
+Corresponding source: https://github.com/finalfade1/battles-of-prince-of-persia-android/tree/perf/runtime-030-candidate
 The original generic renderer is contained in sources/vendor.tar.xz
 (vendor/ndsrecomp/runner/vendor/melonds); the candidate is produced by
 tools/renderer_lab/build.sh using tools/apply_nds_runtime_perf.py,
 native/NdsScanlineSchedule.h, tools/apply_nds_raster_perf.py,
-native/NdsScanlineFence.h and tools/apply_nds_sync_perf.py. The app
-compares 028 (control) to 029. The build scripts and test-only bridge and UI
+native/NdsScanlineFence.h, tools/apply_nds_sync_perf.py and
+tools/apply_nds_opaque_perf.py. The app
+compares 029 (control) to 030. The build scripts and test-only bridge and UI
 are in tools/renderer_lab. The renderer and derived benchmark are distributed
 under GPL-3.0-or-later; preserve upstream notices in corresponding source.
