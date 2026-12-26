@@ -2,8 +2,9 @@
 
 This is a standalone regression/benchmark app, not a title port. No ROM, BIOS,
 save, authored game scene, title source, game asset or guest code is needed.
-The actual archived generic software rasterizer is built twice: pristine and
-with precisely the candidate scanline index applied. The baseline class and
+The actual archived generic software rasterizer is built twice: control 027 (with the scanline index applied) and
+candidate 028 (exact prepared-Z interpolation and direct depth dispatch,
+lazy perspective and unneeded texture-coordinate gating). The baseline class and
 four exported depth helpers are renamed to permit linked A/B tests. Both receive
 identically seeded synthetic geometry. The bridge supplies flat texture data
 and semaphore/thread primitives; it does **not** test VRAM-coherence mapping,
@@ -14,10 +15,12 @@ Cases: light triangles, dense overlap, many small animated polygons, near-limit
 very sparse geometry, procedural direct-color texture effects, 448-pixel
 wide geometry, empty frames, and heavy-to-empty transitions. Polygon types
 include triangles, quads, horizontal, degenerate, translucent, wireframe, shadow
-and depth variations. Both inline and threaded renderer paths run. Every pixel
-of every active row's color and attributes is compared, including cached repeats
+and depth variations. Extra cases include fully occluded Z layers, fully visible layers, dense
+textured blends and equal Z/W depth. Both inline and threaded paths run. All
+color, attribute and depth words in both raster layers are compared, including cached repeats
 and the immediately following empty frame. Failure returns a coordinate and
 values; all non-empty cases must have actual polygon-covered pixels.
+250,000 independent integer Z interpolation checks are also run.
 Two warmup passes then 30 measured frames per scene/mode; measured A/B order
 alternates. Median, p95 and peak are printed in milliseconds. Recovery timing
 groups the first empty frame after each heavy fixture. This is not a full
@@ -37,7 +40,7 @@ bash tools/renderer_lab/android/build-apk.sh /path/to/vendor/ndsrecomp/runner /t
 ```
 
 Requires SDK 35, build-tools 35.0.0, JDK, NDK, zip. App ID
-`org.finalfade.ndslab`, min SDK 28, ARM64 only, disposable testing key, no
+`org.finalfade.ndslab028`, min SDK 28, ARM64 only, disposable testing key, no
 Android permissions. It does not replace or read the existing game app. It
 reports device model, ABI, thermal status, and native timings and parity;
 reports remain on-device unless shared by the user.

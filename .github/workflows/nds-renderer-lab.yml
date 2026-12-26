@@ -1,8 +1,8 @@
-name: Generic NDS renderer A-B lab
+name: Generic NDS renderer 027-028 lab
 on:
   push:
-    branches: [perf/runtime-027-candidate]
-    paths: [tools/renderer_lab/**, native/**, tools/apply_nds_runtime_perf.py, .github/workflows/nds-renderer-lab.yml]
+    branches: [perf/runtime-028-candidate]
+    paths: [tools/renderer_lab/**, native/**, tools/apply_nds_runtime_perf.py, tools/apply_nds_raster_perf.py, .github/workflows/nds-renderer-lab.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +24,19 @@ jobs:
           mkdir -p reports
           bash tools/renderer_lab/build.sh "$r" "$RUNNER_TEMP/nds-host" host
           "$RUNNER_TEMP/nds-host/renderer-lab" 30 | tee reports/HOST_RENDERER_PARITY.txt
+      - name: Validate production raster edit anchors and idempotence
+        shell: bash
+        run: |
+          set -euo pipefail
+          r="$RUNNER_TEMP/nds-generic/vendor/ndsrecomp/runner"
+          dst="$RUNNER_TEMP/nds-raster-patch/vendor/melonds"
+          mkdir -p "$dst"
+          cp "$r/vendor/melonds/GPU3D_Soft."{cpp,h} "$dst/"
+          python3 tools/apply_nds_raster_perf.py --runner-root "$RUNNER_TEMP/nds-raster-patch"
+          sha256sum "$dst/"* > "$RUNNER_TEMP/nds-raster-before.sha"
+          python3 tools/apply_nds_raster_perf.py --runner-root "$RUNNER_TEMP/nds-raster-patch"
+          sha256sum -c "$RUNNER_TEMP/nds-raster-before.sha"
+          g++ -std=c++17 -fsyntax-only -I"$dst" -I"$r/vendor/melonds" "$dst/GPU3D_Soft.cpp"
       - name: Build isolated Android ARM64 diagnostic
         shell: bash
         run: |
@@ -38,11 +51,11 @@ jobs:
             "$sdk" "ndk;27.1.12297006" "build-tools;35.0.0" "platforms;android-35"
           fi
           bash tools/renderer_lab/android/build-apk.sh "$r" "$RUNNER_TEMP/nds-apk"
-          cp "$RUNNER_TEMP/nds-apk/"{NDS_Renderer_Lab_v0.1.apk,SHA256SUMS.txt} reports/
+          cp "$RUNNER_TEMP/nds-apk/"{NDS_Renderer_Lab_v0.2.apk,SHA256SUMS.txt} reports/
       - name: Upload isolated lab APK and host results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: NDS-Renderer-Lab-v0.1
+          name: NDS-Renderer-Lab-v0.2
           path: reports/
           if-no-files-found: error

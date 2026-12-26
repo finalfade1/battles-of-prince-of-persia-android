@@ -25,7 +25,7 @@ struct Scene {
     unsigned width, count;
     unsigned disp, flags;
 };
-enum : unsigned { Dense=1, Textured=2, Diverse=4, Empty=8 };
+enum : unsigned { Dense=1, Textured=2, Diverse=4, Empty=8, Occluded=16, Visible=32, Equal=64, Shaded=128 };
 constexpr Scene scenes[] = {
     {"light triangles",256,32,0,0},
     {"dense overlap",256,160,(1u<<3)|(1u<<4)|(1u<<5),Dense|Diverse},
@@ -33,6 +33,10 @@ constexpr Scene scenes[] = {
     {"very sparse geometry",256,2048,0,Diverse},
     {"textured effects",256,720,(1u<<0)|(1u<<3)|(1u<<4)|(1u<<7),Textured|Diverse},
     {"wide geometry",448,1000,(1u<<3)|(1u<<4)|(1u<<5),Diverse},
+    {"occluded Z layers",256,96,(1u<<4),Dense|Occluded},
+    {"visible Z layers",256,64,0,Dense|Visible},
+    {"dense textured blend",256,96,(1u<<0)|(1u<<1)|(1u<<3)|(1u<<4)|(1u<<5)|(1u<<7),Dense|Textured|Diverse|Shaded},
+    {"equal Z and W depth",256,256,(1u<<0)|(1u<<3)|(1u<<4),Textured|Diverse|Equal},
     {"empty recovery",256,0,0,Empty},
 };
 static constexpr unsigned Height=192;
@@ -44,7 +48,7 @@ struct Fixture {
     void set(const Scene& s,unsigned frame) {
         auto& g=gpu.GPU3D;
         g.RenderDispCnt=s.disp;
-        g.RenderAlphaRef=0;
+        g.RenderAlphaRef=(s.flags&Shaded)?8:0;
         g.RenderClearAttr1=0x3f1f0421;
         g.RenderClearAttr2=0x00007fff;
         g.RenderFogColor=0x1f000000u|0x4210u;
@@ -73,9 +77,10 @@ struct Fixture {
             int x=int(rng()%(s.width-w)), y=int(rng()%(Height-h));
             if(i%97==0) y=0;
             if(i%101==0) y=Height-h;
+            if(s.flags&(Occluded|Visible)) { x=36; y=20; }
             bool horizontal=(s.flags&Diverse)&&i%79==0;
             if(horizontal) h=0;
-            bool triangle=(i%3==0)&&!horizontal;
+            bool triangle=(i%3==0)&&!horizontal&&!(s.flags&(Occluded|Visible));
             std::array<Point,4> pts{Point{x,y},Point{x,y+h},Point{x+w,y+h},Point{x+w,y}};
             unsigned n=4;
             if(triangle) { pts={Point{x+w/2,y},Point{x,y+h},Point{x+w,y+h},Point{0,0}}; n=3; }
@@ -97,6 +102,10 @@ struct Fixture {
                 p.Vertices[j]=&v;
                 p.FinalZ[j]=static_cast<int32_t>(0x050000u+(i%128u)*0x5000u+(j%2)*0x100u);
                 p.FinalW[j]=0x1000+(int((i+j)%4)*0x80);
+                if(s.flags&Occluded) p.FinalZ[j]=0x10000+i*0x8000+j*0x1000;
+                if(s.flags&Visible) p.FinalZ[j]=0x800000-i*0x8000+j*0x800;
+                if(s.flags&Equal) p.FinalZ[j]=0x500000+(i%3)*0x100+(j%2)*0x100;
+                if(s.flags&(Equal|Shaded)) p.FinalW[j]+=j*17+1;
                 if(pts[j].y<pts[p.VTop].y)p.VTop=j;
                 if(pts[j].y>pts[p.VBottom].y)p.VBottom=j;
             }
@@ -111,11 +120,14 @@ struct Fixture {
             p.Translucent=alpha>0&&alpha<31;
             p.Attr=((i%63u)<<24)|(alpha<<16);
             if((s.flags&Diverse)&&i%11==0)p.Attr|=1u<<15;
+            if((s.flags&Equal)&&i%3==0)p.Attr|=1u<<14;
+            if((s.flags&Shaded)&&i%3==0)p.Attr|=2u<<4;
+            if((s.flags&Shaded)&&i%5==0)p.Attr|=1u<<11;
             if((s.flags&Textured)&&i%2==0)p.TexParam=7u<<26; // 8x8 direct color
             // Ordered shadow mask followed by a shadow polygon, same geometry
             // mechanisms as other test polygons. Random synthetic scene only.
-            if((s.flags&Diverse)&&i%67==1) {p.IsShadowMask=true;p.Attr=(p.Attr&0x00ffffffu)|(3u<<4);}
-            if((s.flags&Diverse)&&i%67==2) {p.IsShadow=true;p.Attr|=(3u<<4);}
+            if((s.flags&Diverse)&&i%67==1) {p.IsShadowMask=true;p.Attr=(p.Attr&0x00ffffcfu)|(3u<<4);}
+            if((s.flags&Diverse)&&i%67==2) {p.IsShadow=true;p.Attr=(p.Attr&~(3u<<4))|(3u<<4);}
             g.RenderPolygonRAM[i]=&p;
         }
         for(unsigned i=s.count;i<g.RenderPolygonRAM.size();++i)g.RenderPolygonRAM[i]=nullptr;
@@ -134,7 +146,13 @@ bool compare_frame(A& a,B& b,unsigned width,Digest& d,std::string& mismatch) {
     for(unsigned y=0;y<Height;++y) {
         const auto* ac=a.GetLine(y);const auto* bc=b.GetLine(y);
         const auto* aa=a.GetAttrLine(y);const auto* ba=b.GetAttrLine(y);
+        std::array<const uint32_t*,4> ab{a.LabLine(y,0,2),a.LabLine(y,1,0),a.LabLine(y,1,1),a.LabLine(y,1,2)};
+        std::array<const uint32_t*,4> bb{b.LabLine(y,0,2),b.LabLine(y,1,0),b.LabLine(y,1,1),b.LabLine(y,1,2)};
         for(unsigned x=0;x<width;++x) {
+            for(unsigned k=0;k<4;++k) if(ab[k][x]!=bb[k][x]) {
+                std::ostringstream m; m<<"row="<<y<<" column="<<x<<" depth/hidden channel="<<k
+                  <<" value="<<std::hex<<ab[k][x]<<"/"<<bb[k][x]; mismatch=m.str();return false;
+            }
             if(ac[x]!=bc[x]||aa[x]!=ba[x]) {
                 std::ostringstream m;m<<"row="<<y<<" column="<<x
                   <<" color="<<std::hex<<ac[x]<<"/"<<bc[x]
@@ -170,6 +188,17 @@ std::string run_renderer_lab(unsigned trials) {
     std::ostringstream out;out<<std::fixed<<std::setprecision(3);
     const unsigned passes=std::max(1u,std::min(trials,60u));
     constexpr unsigned warmups=2;
+    // Check exact integer Z interpolation independently, including both
+    // gradient signs, equal depths and zero-width spans.
+    std::mt19937 zrng(0x0285a1u);
+    constexpr unsigned ztests=250000;
+    for(unsigned i=0;i<ztests;++i) {
+        int x0=int(zrng()%1024)-512, len=int(zrng()%449), x1=x0+len;
+        int z0=int(zrng()&0xffffff), z1=i%11?int(zrng()&0xffffff):z0;
+        int x=x0+int(zrng()%unsigned(len+1));
+        if(ReferenceSoftRenderer::LabZ(x0,x1,z0,z1,x)!=SoftRenderer::LabZ(x0,x1,z0,z1,x))
+            return "FAIL: prepared Z interpolation parity at case "+std::to_string(i);
+    }
     uint64_t frames=0,pixels=0; uint64_t combined=1469598103934665603ull;
     // In each mode the A and B paths receive the same frames, with order
     // alternated to mitigate warm-up bias; each runs its own independent GPU.
@@ -230,9 +259,9 @@ std::string run_renderer_lab(unsigned trials) {
         if(threaded) {base->SetThreaded(false,a.gpu);opt->SetThreaded(false,b.gpu);}
     }
     std::ostringstream header;
-    header<<"PASS: actual renderer color + attribute parity\n"
+    header<<"PASS: actual renderer color + attribute + depth (both layers) parity\n"
           <<"frames="<<frames<<" pixel_positions="<<pixels
-          <<" buffer_words_compared="<<pixels*2<<" digest="<<std::hex<<combined<<std::dec<<"\n"
-          <<"baseline/candidate, milliseconds; synthetic scenes only\n";
+          <<" buffer_words_compared="<<pixels*6<<" z_cases="<<ztests<<" digest="<<std::hex<<combined<<std::dec<<"\n"
+          <<"027 control / 028 candidate, milliseconds; synthetic scenes only\n";
     return header.str()+out.str();
 }

@@ -25,8 +25,8 @@ cp "$src/../SOURCE.txt" "$out/package/assets/SOURCE.txt"
 keytool -genkeypair -keyalg RSA -keysize 2048 -validity 365 -keystore "$out/lab.jks" \
   -storepass android -keypass android -alias ndslab -dname 'CN=NDS renderer lab test' -noprompt
 "$tools/apksigner" sign --ks "$out/lab.jks" --ks-pass pass:android --key-pass pass:android \
-  --out "$out/NDS_Renderer_Lab_v0.1.apk" "$out/aligned.apk"
-"$tools/apksigner" verify --verbose --print-certs "$out/NDS_Renderer_Lab_v0.1.apk"
-"$tools/zipalign" -c -P 16 -v 4 "$out/NDS_Renderer_Lab_v0.1.apk"
-"$tools/aapt2" dump badging "$out/NDS_Renderer_Lab_v0.1.apk"
-(cd "$out" && sha256sum NDS_Renderer_Lab_v0.1.apk > SHA256SUMS.txt)
+  --out "$out/NDS_Renderer_Lab_v0.2.apk" "$out/aligned.apk"
+"$tools/apksigner" verify --verbose --print-certs "$out/NDS_Renderer_Lab_v0.2.apk"
+"$tools/zipalign" -c -P 16 -v 4 "$out/NDS_Renderer_Lab_v0.2.apk"
+"$tools/aapt2" dump badging "$out/NDS_Renderer_Lab_v0.2.apk"
+(cd "$out" && sha256sum NDS_Renderer_Lab_v0.2.apk > SHA256SUMS.txt)
