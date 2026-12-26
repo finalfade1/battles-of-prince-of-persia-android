@@ -1,0 +1,55 @@
+PASS: actual renderer color + attribute + depth (both layers) parity
+frames=645 pixel_positions=33361920 buffer_words_compared=200171520 live_rows_checked=11940 digest=2586e76850c1392
+PASS: scanline fence 96 generations, 3072 concurrent/repeated/out-of-order requests, no-consumer wake count=0
+PASS: exact shader sample sequences, formats=7 groups=10752 samples=1032192 digest=96fa217bb8202f57
+030 control / 031 candidate, milliseconds; synthetic scenes only; cpu=renderer thread CPU time
+inline | light triangles | n=3 | median_ms=0.663/0.528 | p95_ms=1.183/0.602 | peak_ms=1.183/0.602 | cpu_median_ms=0.664/0.528 | cpu_p95_ms=1.186/0.603
+inline | dense overlap | n=3 | median_ms=44.783/51.141 | p95_ms=56.193/52.991 | peak_ms=56.193/52.991 | cpu_median_ms=44.787/51.145 | cpu_p95_ms=56.196/52.984
+inline | small animated polygons | n=3 | median_ms=18.779/18.854 | p95_ms=21.944/25.075 | peak_ms=21.944/25.075 | cpu_median_ms=18.783/18.846 | cpu_p95_ms=21.949/25.280
+inline | very sparse geometry | n=3 | median_ms=3.983/3.933 | p95_ms=10.268/6.661 | peak_ms=10.268/6.661 | cpu_median_ms=3.985/3.935 | cpu_p95_ms=10.273/6.665
+inline | textured effects | n=3 | median_ms=11.341/12.058 | p95_ms=17.980/18.303 | peak_ms=17.980/18.303 | cpu_median_ms=11.345/12.063 | cpu_p95_ms=17.987/18.306
+inline | wide geometry | n=3 | median_ms=18.692/14.402 | p95_ms=19.086/17.081 | peak_ms=19.086/17.081 | cpu_median_ms=18.698/14.407 | cpu_p95_ms=19.091/17.122
+inline | occluded Z layers | n=3 | median_ms=21.846/22.310 | p95_ms=26.341/24.389 | peak_ms=26.341/24.389 | cpu_median_ms=21.850/22.314 | cpu_p95_ms=26.346/24.393
+inline | visible Z layers | n=3 | median_ms=72.344/73.472 | p95_ms=81.367/92.430 | peak_ms=81.367/92.430 | cpu_median_ms=72.347/73.475 | cpu_p95_ms=81.467/92.432
+inline | dense textured blend | n=3 | median_ms=34.844/35.554 | p95_ms=38.112/36.747 | peak_ms=38.112/36.747 | cpu_median_ms=34.849/35.558 | cpu_p95_ms=38.116/36.751
+inline | equal Z and W depth | n=3 | median_ms=3.924/4.428 | p95_ms=5.069/7.280 | peak_ms=5.069/7.280 | cpu_median_ms=3.926/4.432 | cpu_p95_ms=5.072/7.284
+inline | opaque linear layers | n=3 | median_ms=44.068/44.614 | p95_ms=49.981/44.880 | peak_ms=49.981/44.880 | cpu_median_ms=44.071/44.620 | cpu_p95_ms=49.964/44.884
+inline | opaque mixed gates | n=3 | median_ms=33.171/29.941 | p95_ms=115.687/124.563 | peak_ms=115.687/124.563 | cpu_median_ms=33.177/29.946 | cpu_p95_ms=115.691/124.552
+inline | visible magnified texture | n=3 | median_ms=138.657/116.745 | p95_ms=177.298/120.744 | peak_ms=177.298/120.744 | cpu_median_ms=138.654/116.743 | cpu_p95_ms=166.785/120.747
+inline | mixed texture formats | n=3 | median_ms=4.286/4.230 | p95_ms=5.100/4.767 | peak_ms=5.100/4.767 | cpu_median_ms=4.265/4.236 | cpu_p95_ms=5.092/4.769
+inline | empty recovery | n=3 | median_ms=0.216/0.217 | p95_ms=0.272/0.285 | peak_ms=0.272/0.285 | cpu_median_ms=0.217/0.218 | cpu_p95_ms=0.273/0.287
+inline | post-heavy empty | n=39 | median_ms=0.244/0.244 | p95_ms=0.480/0.457 | peak_ms=1.316/0.534 | cpu_median_ms=0.245/0.246 | cpu_p95_ms=0.481/0.458
+threaded-jump | light triangles | n=3 | median_ms=0.842/0.985 | p95_ms=1.236/1.219 | peak_ms=1.236/1.219 | cpu_median_ms=0.789/0.919 | cpu_p95_ms=1.159/1.144
+threaded-jump | dense overlap | n=3 | median_ms=49.135/51.674 | p95_ms=50.672/54.605 | peak_ms=50.672/54.605 | cpu_median_ms=48.846/51.549 | cpu_p95_ms=50.560/54.389
+threaded-jump | small animated polygons | n=3 | median_ms=19.781/17.675 | p95_ms=20.158/18.950 | peak_ms=20.158/18.950 | cpu_median_ms=18.973/17.560 | cpu_p95_ms=19.602/18.656
+threaded-jump | very sparse geometry | n=3 | median_ms=5.394/4.821 | p95_ms=5.503/5.325 | peak_ms=5.503/5.325 | cpu_median_ms=5.307/4.733 | cpu_p95_ms=5.418/5.233
+threaded-jump | textured effects | n=3 | median_ms=11.248/12.309 | p95_ms=11.832/12.607 | peak_ms=11.832/12.607 | cpu_median_ms=11.156/12.204 | cpu_p95_ms=11.724/12.494
+threaded-jump | wide geometry | n=3 | median_ms=15.040/15.242 | p95_ms=15.349/15.737 | peak_ms=15.349/15.737 | cpu_median_ms=14.927/15.149 | cpu_p95_ms=15.238/15.616
+threaded-jump | occluded Z layers | n=3 | median_ms=23.988/21.450 | p95_ms=24.676/22.314 | peak_ms=24.676/22.314 | cpu_median_ms=23.897/21.338 | cpu_p95_ms=24.576/22.236
+threaded-jump | visible Z layers | n=3 | median_ms=78.001/71.924 | p95_ms=113.803/104.121 | peak_ms=113.803/104.121 | cpu_median_ms=77.737/71.734 | cpu_p95_ms=104.307/97.040
+threaded-jump | dense textured blend | n=3 | median_ms=37.823/47.088 | p95_ms=57.009/50.619 | peak_ms=57.009/50.619 | cpu_median_ms=37.678/46.735 | cpu_p95_ms=56.793/50.534
+threaded-jump | equal Z and W depth | n=3 | median_ms=4.002/4.701 | p95_ms=5.100/4.833 | peak_ms=5.100/4.833 | cpu_median_ms=3.922/4.594 | cpu_p95_ms=4.964/4.617
+threaded-jump | opaque linear layers | n=3 | median_ms=41.900/44.280 | p95_ms=56.815/54.266 | peak_ms=56.815/54.266 | cpu_median_ms=41.687/44.169 | cpu_p95_ms=56.629/54.160
+threaded-jump | opaque mixed gates | n=3 | median_ms=33.196/29.387 | p95_ms=163.882/149.277 | peak_ms=163.882/149.277 | cpu_median_ms=33.080/29.278 | cpu_p95_ms=161.289/149.152
+threaded-jump | visible magnified texture | n=3 | median_ms=130.051/116.615 | p95_ms=180.789/134.627 | peak_ms=180.789/134.627 | cpu_median_ms=129.789/116.443 | cpu_p95_ms=180.700/134.461
+threaded-jump | mixed texture formats | n=3 | median_ms=4.968/4.045 | p95_ms=5.326/4.587 | peak_ms=5.326/4.587 | cpu_median_ms=4.852/3.903 | cpu_p95_ms=5.208/4.496
+threaded-jump | empty recovery | n=3 | median_ms=0.349/0.508 | p95_ms=0.828/1.028 | peak_ms=0.828/1.028 | cpu_median_ms=0.267/0.278 | cpu_p95_ms=0.308/0.476
+threaded-jump | post-heavy empty | n=39 | median_ms=0.327/0.325 | p95_ms=0.848/0.684 | peak_ms=1.552/0.702 | cpu_median_ms=0.273/0.271 | cpu_p95_ms=0.626/0.618
+threaded-jump | scanline notification calls (all timed, warmup and live frames) | 273/273
+threaded-stream | light triangles | n=3 | median_ms=1.745/1.852 | p95_ms=2.323/2.568 | peak_ms=2.323/2.568 | cpu_median_ms=1.709/1.766 | cpu_p95_ms=2.067/2.141
+threaded-stream | dense overlap | n=3 | median_ms=52.130/51.756 | p95_ms=53.726/59.051 | peak_ms=53.726/59.051 | cpu_median_ms=52.073/51.663 | cpu_p95_ms=53.644/59.019
+threaded-stream | small animated polygons | n=3 | median_ms=26.578/26.460 | p95_ms=35.989/33.693 | peak_ms=35.989/33.693 | cpu_median_ms=26.508/26.380 | cpu_p95_ms=35.898/33.609
+threaded-stream | very sparse geometry | n=3 | median_ms=7.611/7.273 | p95_ms=14.352/9.129 | peak_ms=14.352/9.129 | cpu_median_ms=7.548/7.213 | cpu_p95_ms=14.276/9.067
+threaded-stream | textured effects | n=3 | median_ms=18.227/18.822 | p95_ms=19.048/19.449 | peak_ms=19.048/19.449 | cpu_median_ms=18.156/18.774 | cpu_p95_ms=18.977/19.244
+threaded-stream | wide geometry | n=3 | median_ms=22.747/21.247 | p95_ms=33.874/23.572 | peak_ms=33.874/23.572 | cpu_median_ms=22.699/21.184 | cpu_p95_ms=33.725/23.436
+threaded-stream | occluded Z layers | n=3 | median_ms=32.249/30.301 | p95_ms=39.016/30.443 | peak_ms=39.016/30.443 | cpu_median_ms=32.112/30.235 | cpu_p95_ms=38.733/30.380
+threaded-stream | visible Z layers | n=3 | median_ms=80.014/78.685 | p95_ms=119.939/81.317 | peak_ms=119.939/81.317 | cpu_median_ms=79.868/78.520 | cpu_p95_ms=106.587/81.277
+threaded-stream | dense textured blend | n=3 | median_ms=46.818/42.980 | p95_ms=54.315/45.767 | peak_ms=54.315/45.767 | cpu_median_ms=46.750/42.930 | cpu_p95_ms=54.271/45.499
+threaded-stream | equal Z and W depth | n=3 | median_ms=7.590/7.614 | p95_ms=7.842/7.872 | peak_ms=7.842/7.872 | cpu_median_ms=7.536/7.448 | cpu_p95_ms=7.762/7.809
+threaded-stream | opaque linear layers | n=3 | median_ms=52.394/51.387 | p95_ms=54.196/90.861 | peak_ms=54.196/90.861 | cpu_median_ms=52.331/51.320 | cpu_p95_ms=54.130/78.552
+threaded-stream | opaque mixed gates | n=3 | median_ms=49.718/54.243 | p95_ms=149.413/150.706 | peak_ms=149.413/150.706 | cpu_median_ms=49.623/54.177 | cpu_p95_ms=149.328/150.572
+threaded-stream | visible magnified texture | n=3 | median_ms=132.372/129.368 | p95_ms=139.004/137.030 | peak_ms=139.004/137.030 | cpu_median_ms=132.280/129.259 | cpu_p95_ms=138.964/136.879
+threaded-stream | mixed texture formats | n=3 | median_ms=6.982/7.682 | p95_ms=7.737/7.813 | peak_ms=7.737/7.813 | cpu_median_ms=6.910/7.602 | cpu_p95_ms=7.674/7.731
+threaded-stream | empty recovery | n=3 | median_ms=0.430/0.323 | p95_ms=0.509/0.347 | peak_ms=0.509/0.347 | cpu_median_ms=0.280/0.270 | cpu_p95_ms=0.465/0.282
+threaded-stream | post-heavy empty | n=39 | median_ms=0.390/0.387 | p95_ms=0.965/0.782 | peak_ms=1.041/0.835 | cpu_median_ms=0.334/0.335 | cpu_p95_ms=0.549/0.539
+threaded-stream | scanline notification calls (all timed, warmup and live frames) | 13590/13629

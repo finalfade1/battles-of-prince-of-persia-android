@@ -63,3 +63,18 @@ python3 tools/apply_nds_texture_perf.py --runner-root /path/to/runner
 ```
 Separate Android diagnostic app org.finalfade.ndslab031; no title data,
 guest execution or save data; not a production release.
+
+Final validation: explicit sequencing of test RNG calls (test-only)
+ensures input ordering across compilers. Two 30-repeat host runs and
+independent archived-source CI run 52013989559 match both hashes:
+renderer 7618679b10a7150b; shader 96fa217bb8202f57. ASan/UBSan passed
+645 paired frames / 200,171,520 words and the shader sequences; leak
+detection disabled because of the host ptrace limitation.
+CI median inline magnified 22.786 -> 18.451 ms, threaded-stream
+23.667 -> 19.379 ms; dense textured blend stream 7.460 -> 7.192 ms.
+Inline textured effects 2.834 -> 3.024 ms and mixed stream
+1.405 -> 1.542 ms (regressions). Stream post-heavy empty p95
+0.169 -> 0.197 ms; CPU p95 0.144 -> 0.148 ms.
+Signed Android ARM64 diagnostic verified at build; artifact ZIP/APK
+SHA-256, AArch64 JNI and 16 KiB ELF LOAD alignment verified.
+Device validation pending. No production release.
