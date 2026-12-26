@@ -1,0 +1,67 @@
+name: Generic NDS baseline attribution 035
+on:
+  push:
+    branches: [perf/runtime-035-baseline-attribution]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generic-diagnostics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate framework archive and extract generic sources only
+        run: |
+          set -euo pipefail
+          grep '  sources/vendor.tar.xz$' sources/SHA256SUMS | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/generic"
+          tar -xJf sources/vendor.tar.xz -C "$RUNNER_TEMP/generic"
+          v="$RUNNER_TEMP/generic/vendor"
+          r="$RUNNER_TEMP/baseline035"
+          cp -a "$v/ndsrecomp/runner" "$r"
+          for n in 013 023 026; do patch --batch --forward -d "$r" -p2 < "patches/mobile-$n.patch"; done
+          # Apply only diagnostic instrumentation, never 027-031 or pacing changes.
+          python3 tools/apply_nds_baseline_trace.py --runner-root "$r" --native-root native --enable-by-default
+          sha256sum "$r"/src/{frontend.cpp,gpu2d.cpp,gpu2d.h,mobile_attribution.h,mobile_baseline_trace.h} "$r"/vendor/melonds/{GPU3D_Soft.cpp,NdsScanlineWaitTelemetry.h} > "$RUNNER_TEMP/035.sha"
+          python3 tools/apply_nds_baseline_trace.py --runner-root "$r" --native-root native --enable-by-default
+          sha256sum -c "$RUNNER_TEMP/035.sha"
+          for file in frontend.cpp gpu2d.cpp; do
+            g++ -std=c++17 -DNDS_HAVE_SDL2=1 -DNDS_MOBILE_FRONTEND=1 -fsyntax-only \
+              -I"$r/src" -I"$r/vendor/melonds" -Inative -I"$v/SDL/include" \
+              -I"$v/ndsrecomp/recompiler/armv4t" -I"$v/recomp-ui/src" \
+              -I"$v/ndsrecomp/external/arm-recomp-core/common" "$r/src/$file"
+          done
+          g++ -std=c++17 -fsyntax-only -I"$r/vendor/melonds" "$r/vendor/melonds/GPU3D_Soft.cpp"
+          reject="$RUNNER_TEMP/035-reject"
+          cp -a "$r" "$reject"
+          sed -i 's/const bool baseline_trace_enabled =/const bool incompatible_enabled =/' "$reject/src/frontend.cpp"
+          find "$reject" -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/reject.sha"
+          if python3 tools/apply_nds_baseline_trace.py --runner-root "$reject" --native-root native --enable-by-default; then exit 1; fi
+          sha256sum -c "$RUNNER_TEMP/reject.sha" >/dev/null
+      - name: Test telemetry and parser
+        run: |
+          set -euo pipefail
+          r="$RUNNER_TEMP/baseline035"
+          mkdir -p reports
+          flags=(-std=c++17 -pthread -I"$r/src" -I"$r/vendor/melonds")
+          files=(tools/baseline_trace_test.cpp "$r/src/emu_profile.cpp" "$r/src/dispatch_timing.cpp")
+          g++ -O2 "${flags[@]}" "${files[@]}" -o "$RUNNER_TEMP/trace035"
+          "$RUNNER_TEMP/trace035" | tee reports/HOST_TRACE_TEST.txt
+          g++ -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer "${flags[@]}" "${files[@]}" -o "$RUNNER_TEMP/trace035san"
+          ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/trace035san" | tee reports/HOST_TRACE_SANITIZER.txt
+          python3 tools/test_analyze_baseline_trace.py | tee reports/PARSER_TEST.txt
+      - name: Actual generic baseline renderer parity
+        run: |
+          set -euo pipefail
+          v="$RUNNER_TEMP/generic/vendor"
+          bash tools/baseline_lab/build.sh "$v/ndsrecomp/runner" "$RUNNER_TEMP/baseline035" "$RUNNER_TEMP/035-lab"
+          timeout 120 "$RUNNER_TEMP/035-lab/baseline-lab" | tee reports/BASELINE_RENDERER_PARITY.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NDS-Baseline-035-Validation
+          path: reports/
+          if-no-files-found: error

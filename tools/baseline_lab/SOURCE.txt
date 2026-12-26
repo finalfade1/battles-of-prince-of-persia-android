@@ -1,0 +1,7 @@
+NDS Runtime Baseline Attribution 035
+This test compiles the unoptimized generic melonDS rasterizer and the same
+rasterizer with diagnostic-only wait hooks. Synthetic scenes only. No guest
+CPU, title code, firmware, cartridge data, or title artwork is used.
+Generic framework source is in sources/vendor.tar.xz in the developer's repo.
+The generic instrumentation is produced by tools/apply_nds_baseline_trace.py.
+Generic test harness and renderer preserve GPL-3.0-or-later notices.
