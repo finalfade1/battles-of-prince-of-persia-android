@@ -1,6 +1,8 @@
 #pragma once
 #include <cstdint>
 #include <atomic>
+#include <cstring>
+#include <cstddef>
 
 // The menu and the SDL callback run on different threads. Keep the option
 // independent of the queue, which is reset during pauses and quick loads.
@@ -21,7 +23,8 @@ struct BpopStretch {
             credit = 0;
             return 0;
         }
-        if (frames < 512 || frames > 2048 || count >= 6656 || count < frames * 3 / 4) {
+        if (!ring || !out || !capacity || pos >= capacity || count > capacity ||
+            frames < 512 || frames > 2048 || count >= 6656 || count < frames * 3 / 4) {
             credit = 0;
             return 0;
         }
@@ -36,8 +39,21 @@ struct BpopStretch {
         const uint32_t lo = std::max(required, std::max(min_lag, goal * 2 / 3));
         const uint32_t hi = std::max(lo, std::min(max_lag, goal + 48u));
         const uint32_t splice = frames / 2;
+        // The overlap search revisits the same small source window many
+        // times. Linearize only the rare wrap, then use contiguous addressing
+        // rather than integer division for every sample in the inner loop.
+        const uint32_t needed = std::min(frames, count);
+        const int16_t* source = ring + static_cast<std::size_t>(pos) * 2;
+        int16_t wrapped[2048 * 2];
+        if (needed > capacity - pos) {
+            const uint32_t first = capacity - pos;
+            std::memcpy(wrapped, source, static_cast<std::size_t>(first) * 2 * sizeof(int16_t));
+            std::memcpy(wrapped + first * 2, ring,
+                        static_cast<std::size_t>(needed - first) * 2 * sizeof(int16_t));
+            source = wrapped;
+        }
         auto sample = [&](uint32_t i, unsigned side) -> int {
-            return ring[((pos + i) % capacity) * 2 + side];
+            return source[i * 2 + side];
         };
         uint64_t best = UINT64_MAX;
         uint32_t lag = lo;

@@ -1,0 +1,33 @@
+name: Generic NDS runtime performance candidate
+on:
+  push:
+    branches: [perf/runtime-027-candidate]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generic-runtime-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run synthetic runtime regression tests
+        run: bash tools/test_nds_runtime_perf.sh
+      - name: Validate source integration with archived generic runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          # Only the framework archive is unpacked; no generated title code,
+          # assets, ROM data, or Android packaging is used.
+          tar -xJf sources/vendor.tar.xz -C "$tmp"
+          v="$tmp/vendor"
+          r="$v/ndsrecomp/runner"
+          python3 tools/apply_nds_runtime_perf.py --runner-root "$r" --native-root native
+          python3 tools/apply_nds_runtime_perf.py --runner-root "$r" --native-root native
+          g++ -std=c++17 -fsyntax-only -I"$r/vendor/melonds" -I"$r/src" "$r/vendor/melonds/GPU3D_Soft.cpp"
+          g++ -std=c++17 -DNDS_HAVE_SDL2=1 -DNDS_MOBILE_FRONTEND=1 -fsyntax-only \
+            -Inative -I"$r/src" -I"$r/vendor/melonds" -I"$v/SDL/include" \
+            -I"$v/ndsrecomp/recompiler/armv4t" -I"$v/recomp-ui/src" \
+            -I"$v/ndsrecomp/external/arm-recomp-core/common" "$r/src/frontend.cpp"

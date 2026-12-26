@@ -1,0 +1,14 @@
+Host results, 2026-12-26 (generic runtime candidate)
+- Existing 0.2.6 audio scheduling-stall, large-pull, refill, bounded-drawing tests: PASS
+- Existing Natural bypass, Classic switching, stereo splice, ring wrap, refill bounds: PASS
+- Geometry visitation: 184 synthetic edge/random scenes, exact ordered parity: PASS
+- Dense and small scene fallback: PASS
+- Sparse geometry visitation microbenchmark, 300 iterations: 171.84 ms linear vs 8.46 ms indexed (host only, excludes rasterization)
+- Moderate fast recovery queue trace: 40/60 skipped -> 17/60; critical and heavy modes: 20/30 unchanged: PASS
+- Independent Classic overlap parity: 20,000 randomized blocks; exact stereo output, consumed frames and credit state: PASS
+- Frame window metrics and exact/sampled/reset guards: PASS
+- AddressSanitizer + UndefinedBehaviorSanitizer: both new standalone tests PASS
+- Apply script: dry validation, write, reapply (0 changed), incompatible anchor rejects without modifying input: PASS against saved generic reference
+- Generic GPU3D_Soft.cpp and SDL2 mobile frontend.cpp syntax checks: PASS against saved earlier generic runtime reference
+- Exact 0.2.6 vendor archive integration: NOT VERIFIED (connector transport closed)
+- Full Android build / actual renderer pixel parity / on-device performance: NOT TESTED

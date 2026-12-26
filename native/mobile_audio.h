@@ -29,9 +29,33 @@ public:
         if (changed) extra_ = std::min(quantum_ * 4, extra_ + quantum_ * 2);
         return changed;
     }
-    bool skip_present(uint32_t queued, bool active) {
+    // Use the established relief policy under real load or critical audio
+    // starvation. Only relax it after six consecutive frames with measured
+    // emulation headroom and >= two complete output pulls buffered.
+    // The default argument retains the original policy for other callers.
+    bool skip_present(uint32_t queued, bool active, bool headroom = false) {
+        if (!active || !headroom) fast_streak_ = 0;
+        else if (fast_streak_ < 6) ++fast_streak_;
         const bool low = active && queued < std::max(quantum_ * 3, steady_frames() / 3);
-        if (low && consecutive_skips_ < 2) {
+        if (!low) {
+            recovery_slot_ = 0;
+            consecutive_skips_ = 0;
+            return false;
+        }
+        if (fast_streak_ >= 6 && queued >= quantum_ * 2) {
+            // In the moderate reserve band, render three of every four
+            // frames instead of only one of three. Critical reserve always
+            // overrides this immediately, even if emulation remains fast.
+            ++recovery_slot_;
+            if (recovery_slot_ < 4) {
+                consecutive_skips_ = 0;
+                return false;
+            }
+            recovery_slot_ = 0;
+        } else {
+            recovery_slot_ = 0;
+        }
+        if (consecutive_skips_ < 2) {
             ++consecutive_skips_;
             ++skipped_;
             return true;
@@ -44,5 +68,6 @@ private:
     static uint32_t round_up(uint32_t n) { return (n + 1023u) / 1024u * 1024u; }
     uint32_t rate_, capacity_, quantum_ = 1024, extra_ = 0;
     uint32_t consecutive_skips_ = 0;
+    uint32_t fast_streak_ = 0, recovery_slot_ = 0;
     uint64_t last_underruns_ = 0, skipped_ = 0;
 };
