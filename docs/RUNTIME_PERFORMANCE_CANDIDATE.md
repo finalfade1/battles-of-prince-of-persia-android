@@ -57,13 +57,15 @@ idempotent. To compare baseline versus candidate, use separate freshly
 unpacked source directories; setting the flag back to zero does not undo an
 already applied source change.
 
-The exact compressed 0.2.6 archive could not be fetched via the connector.
-Integration and syntax checks were performed using the earlier saved generic
-runner source; the standalone headers and baseline audio tests are from the
-0.2.6 snapshot. Current archive compatibility must be verified before enabling
-this candidate in a full build. The patch is not intended to be forced past
-anchor failures. No Android, graphics pixel parity or device FPS test has
-been completed.
+The exact compressed 0.2.6 archive could not be fetched via the connector,
+so initial integration and syntax checks used an earlier saved generic
+runner source. GitHub Actions run 51980634560 subsequently extracted the
+actual archived generic runtime at the candidate commit, applied all three
+source edits, confirmed idempotence and passed the generic renderer and SDL2
+frontend syntax checks. The standalone headers and baseline audio tests
+are from the 0.2.6 snapshot. The patch is not intended to be forced past
+anchor failures. A full Android build, graphics pixel parity and device FPS
+test are still pending.
 
 ## Device acceptance plan
 

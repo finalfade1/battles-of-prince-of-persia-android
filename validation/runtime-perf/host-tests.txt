@@ -10,5 +10,6 @@ Host results, 2026-12-26 (generic runtime candidate)
 - AddressSanitizer + UndefinedBehaviorSanitizer: both new standalone tests PASS
 - Apply script: dry validation, write, reapply (0 changed), incompatible anchor rejects without modifying input: PASS against saved generic reference
 - Generic GPU3D_Soft.cpp and SDL2 mobile frontend.cpp syntax checks: PASS against saved earlier generic runtime reference
-- Exact 0.2.6 vendor archive integration: NOT VERIFIED (connector transport closed)
+- Exact 0.2.6 generic vendor archive integration: PASS (GitHub Actions run 51980634560; 3 files updated, 0 on repeat; renderer and mobile frontend syntax checks passed)
+- CI repeated synthetic checks: PASS; isolated 300-iteration sparse traversal 140.678 -> 8.139 ms; overlap 92.460 -> 75.437 ms (host only)
 - Full Android build / actual renderer pixel parity / on-device performance: NOT TESTED
