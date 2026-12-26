@@ -7,6 +7,8 @@
 #include "mobile_audio.h"
 #include "mobile_recovery_trace.h"
 #include "recovery_model.h"
+#include "NdsScanlineWaitTelemetry.h"
+#include <cstdlib>
 #include <thread>
 #include <time.h>
 #include <algorithm>
@@ -294,6 +296,9 @@ std::string run_renderer_lab(unsigned trials) {
     if(!recovery033::self_test())return "FAIL: recovery replay invariant";
     std::ostringstream matrix;matrix<<std::fixed<<std::setprecision(3);
     if(!recovery033::matrix(matrix))return "FAIL: stress matrix invariant";
+    const bool attrib_lab=std::getenv("NDS_ATTRIB_LAB")!=nullptr;
+    melonDS::NdsScanlineWaitEnable(attrib_lab);
+    const auto attrib_before=melonDS::NdsScanlineWaitSnapshot();
     unsigned repetitions=std::max(1u,std::min(trials,3u));
     uint64_t framepairs=0,pixels=0,hash=1469598103934665603ull;
     std::ostringstream out;out<<std::fixed<<std::setprecision(3);
@@ -334,5 +339,11 @@ std::string run_renderer_lab(unsigned trials) {
           <<"027 control / 030 cumulative renderer (031 excluded). Identical measured 030 trace replayed under four synthetic policies.\n"
           <<"Model only: 547 samples/frame @32728Hz; measured-trace replay 1024-frame pulls, fixed +5ms core, +15ms first 30 post-burst frames in extra-CPU scenario, 1.8ms draw. 1ms pacing polls. No device audio or gameplay. Candidate cadence permits one callback of high-water slack and sleeps only at/above steady reserve; display changes bounded skipping. Stress matrix = 128 scenarios per policy (four core severities, two recovery loads, four quantum sizes 1024-8192, two presentation costs, two jitter settings). Missing = simulated audio samples per channel; paused = model time playback held. Settle is six playback-active, unskipped headroom frames, not actual frame cadence.\n"
           <<matrix.str();
+    if(attrib_lab){
+        const auto a=melonDS::NdsScanlineWaitSnapshot();
+        header<<"034 actual scanline slow-path observations="<<a.paths-attrib_before.paths
+            <<" elapsed_ns="<<a.elapsed_ns-attrib_before.elapsed_ns<<" (calling thread only)\n";
+        melonDS::NdsScanlineWaitEnable(false);
+    }
     return header.str()+out.str();
 }

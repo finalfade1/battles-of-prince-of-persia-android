@@ -1,0 +1,78 @@
+name: Generic NDS runtime attribution 034
+on:
+  push:
+    branches: [perf/runtime-034-attribution]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  attribution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract generic framework only
+        run: |
+          mkdir -p "$RUNNER_TEMP/nds-generic"
+          tar -xJf sources/vendor.tar.xz -C "$RUNNER_TEMP/nds-generic"
+      - name: Apply generic 027-030, 032, 034 patches and check syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="$RUNNER_TEMP/nds-generic/vendor"
+          src="$v/ndsrecomp/runner"
+          dst="$RUNNER_TEMP/nds-attribution"
+          cp -a "$src" "$dst"
+          python3 tools/apply_nds_runtime_perf.py --runner-root "$dst" --native-root native
+          python3 tools/apply_nds_raster_perf.py --runner-root "$dst"
+          python3 tools/apply_nds_sync_perf.py --runner-root "$dst" --native-root native
+          python3 tools/apply_nds_opaque_perf.py --runner-root "$dst"
+          python3 tools/apply_nds_recovery_trace.py --runner-root "$dst" --native-root native
+          python3 tools/apply_nds_attribution_trace.py --runner-root "$dst" --native-root native
+          sha256sum "$dst"/src/{frontend.cpp,gpu2d.cpp,gpu2d.h,mobile_attribution.h} "$dst"/vendor/melonds/{NdsScanlineFence.h,NdsScanlineWaitTelemetry.h} > "$RUNNER_TEMP/before.sha"
+          python3 tools/apply_nds_attribution_trace.py --runner-root "$dst" --native-root native
+          sha256sum -c "$RUNNER_TEMP/before.sha"
+          for file in frontend.cpp gpu2d.cpp; do
+            g++ -std=c++17 -DNDS_HAVE_SDL2=1 -DNDS_MOBILE_FRONTEND=1 -fsyntax-only \
+              -I"$dst/src" -I"$dst/vendor/melonds" -Inative -I"$v/SDL/include" \
+              -I"$v/ndsrecomp/recompiler/armv4t" -I"$v/recomp-ui/src" \
+              -I"$v/ndsrecomp/external/arm-recomp-core/common" "$dst/src/$file"
+          done
+          g++ -std=c++17 -fsyntax-only -I"$dst/vendor/melonds" "$dst/vendor/melonds/GPU3D_Soft.cpp"
+          # Incompatible anchors must fail without applying any partial changes.
+          reject="$RUNNER_TEMP/nds-attribution-reject"
+          mkdir -p "$reject/src" "$reject/vendor/melonds"
+          cp "$src/src/gpu2d."{h,cpp} "$reject/src/"
+          cp "$dst/src/frontend.cpp" "$reject/src/"
+          sed -i 's/const bool attribution_enabled =/const bool incompatible_enabled =/' "$reject/src/frontend.cpp"
+          cp native/NdsScanlineFence.h "$reject/vendor/melonds/"
+          sha256sum "$reject"/src/* "$reject"/vendor/melonds/* > "$RUNNER_TEMP/reject.sha"
+          if python3 tools/apply_nds_attribution_trace.py --runner-root "$reject" --native-root native; then exit 1; fi
+          sha256sum -c "$RUNNER_TEMP/reject.sha"
+          test ! -e "$reject/src/mobile_attribution.h"
+      - name: Validate actual clocks, live fence and attribution math
+        shell: bash
+        run: |
+          set -euo pipefail
+          dst="$RUNNER_TEMP/nds-attribution"
+          mkdir -p reports
+          flags=(-std=c++17 -pthread -DNDS_SCANLINE_FENCE_LAB=1 -I"$dst/src" -I"$dst/vendor/melonds")
+          files=(tools/mobile_attribution_test.cpp "$dst/src/emu_profile.cpp" "$dst/src/dispatch_timing.cpp")
+          g++ -O2 "${flags[@]}" "${files[@]}" -o "$RUNNER_TEMP/attrib034"
+          timeout 20 "$RUNNER_TEMP/attrib034" | tee reports/HOST_ATTRIBUTION_TEST.txt
+          g++ -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer "${flags[@]}" "${files[@]}" -o "$RUNNER_TEMP/attrib034san"
+          ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 timeout 20 "$RUNNER_TEMP/attrib034san" | tee reports/HOST_ATTRIBUTION_SANITIZER.txt
+      - name: Actual renderer parity with optional wait timing
+        shell: bash
+        run: |
+          set -euo pipefail
+          r="$RUNNER_TEMP/nds-generic/vendor/ndsrecomp/runner"
+          cp "$RUNNER_TEMP/nds-attribution/vendor/melonds/"{NdsScanlineFence.h,NdsScanlineWaitTelemetry.h} "$r/vendor/melonds/"
+          bash tools/renderer_lab/build.sh "$r" "$RUNNER_TEMP/nds-host" host
+          NDS_ATTRIB_LAB=1 timeout 180 "$RUNNER_TEMP/nds-host/renderer-lab" 2 | tee reports/HOST_RENDERER_PARITY.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NDS-Attribution-034-Validation
+          path: reports/
+          if-no-files-found: error
