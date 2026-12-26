@@ -41,3 +41,20 @@ Android diagnostic stands alone and uses package org.finalfade.ndslab028.
 Run two cooled repetitions, note thermal status, compare 027/028 medians,
 p95 and peak for dense, visible and occluded layers. Validate exact parity.
 Device test required before drawing conclusions about Android performance.
+
+## Exact archived source / Android build verification
+
+GitHub Actions run 51989889510 passed all steps: full expanded parity,
+production patch anchors/idempotence and syntax, ARM64 NDK link, Java UI,
+APK v3 signature, ZIP alignment and artifact upload. Same 1,984-frame
+digest 4c77cff320c0d57b and 250,000 Z cases as the local host. CI inline
+median dense 20.147 -> 9.702 ms, occluded 13.701 -> 5.283 ms, dense
+textured blend 13.312 -> 7.299 ms. Threaded dense p95 21.833 -> 10.891 ms.
+Visible layers remain expensive and equal W/Z medians are approximately
+unchanged. ASan/UBSan local expanded test (3 measured passes) passed
+310 frames and 250,000 Z cases with LeakSanitizer disabled for this sandbox.
+
+Artifact: https://github.com/finalfade1/battles-of-prince-of-persia-android/actions/runs/51989889510
+APK SHA256: 55e8d25a6265683102833260ab11614d11e2e7e716e1a10c16ff02680f59fc9f
+Native ELF is ARM64 and has 16 KiB LOAD alignment. Artifact and APK SHA256
+were verified on download. 028 Android execution remains pending.

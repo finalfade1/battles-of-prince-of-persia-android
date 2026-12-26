@@ -1,0 +1,27 @@
+PASS: actual renderer color + attribute + depth (both layers) parity
+frames=1984 pixel_positions=104595456 buffer_words_compared=627572736 z_cases=250000 digest=4c77cff320c0d57b
+027 control / 028 candidate, milliseconds; synthetic scenes only
+inline | light triangles | n=30 | median_ms=0.144/0.134 | p95_ms=0.162/0.151 | peak_ms=0.169/0.163
+inline | dense overlap | n=30 | median_ms=20.147/9.702 | p95_ms=20.412/10.075 | peak_ms=20.484/12.361
+inline | small animated polygons | n=30 | median_ms=4.857/4.253 | p95_ms=5.673/4.980 | peak_ms=5.954/5.572
+inline | very sparse geometry | n=30 | median_ms=1.001/0.970 | p95_ms=1.046/1.004 | peak_ms=1.055/1.329
+inline | textured effects | n=30 | median_ms=2.850/2.715 | p95_ms=2.922/2.882 | peak_ms=2.964/2.946
+inline | wide geometry | n=30 | median_ms=3.473/3.168 | p95_ms=3.595/3.255 | peak_ms=3.598/3.269
+inline | occluded Z layers | n=30 | median_ms=13.701/5.283 | p95_ms=13.797/5.379 | peak_ms=13.916/5.828
+inline | visible Z layers | n=30 | median_ms=20.844/18.728 | p95_ms=21.503/19.076 | peak_ms=26.782/25.384
+inline | dense textured blend | n=30 | median_ms=13.312/7.299 | p95_ms=13.527/7.516 | peak_ms=14.504/7.584
+inline | equal Z and W depth | n=30 | median_ms=0.903/0.913 | p95_ms=1.024/1.023 | peak_ms=1.047/1.055
+inline | empty recovery | n=30 | median_ms=0.051/0.051 | p95_ms=0.052/0.061 | peak_ms=0.052/0.063
+inline | post-heavy empty | n=270 | median_ms=0.052/0.052 | p95_ms=0.085/0.085 | peak_ms=0.094/0.110
+threaded | light triangles | n=30 | median_ms=0.213/0.200 | p95_ms=0.300/0.270 | peak_ms=0.306/0.270
+threaded | dense overlap | n=30 | median_ms=20.565/10.120 | p95_ms=21.833/10.891 | peak_ms=26.471/11.421
+threaded | small animated polygons | n=30 | median_ms=5.261/4.576 | p95_ms=6.090/5.317 | peak_ms=6.227/5.513
+threaded | very sparse geometry | n=30 | median_ms=1.188/1.135 | p95_ms=1.651/1.627 | peak_ms=1.723/1.631
+threaded | textured effects | n=30 | median_ms=3.145/3.024 | p95_ms=3.906/3.831 | peak_ms=3.924/3.958
+threaded | wide geometry | n=30 | median_ms=3.788/3.478 | p95_ms=4.731/4.261 | peak_ms=4.828/4.275
+threaded | occluded Z layers | n=30 | median_ms=13.940/5.533 | p95_ms=14.854/6.803 | peak_ms=14.867/7.051
+threaded | visible Z layers | n=30 | median_ms=21.065/19.087 | p95_ms=23.087/20.538 | peak_ms=23.092/22.041
+threaded | dense textured blend | n=30 | median_ms=13.639/7.618 | p95_ms=14.582/8.665 | peak_ms=15.111/8.840
+threaded | equal Z and W depth | n=30 | median_ms=1.083/1.098 | p95_ms=1.744/1.610 | peak_ms=1.851/1.763
+threaded | empty recovery | n=30 | median_ms=0.077/0.076 | p95_ms=0.093/0.096 | peak_ms=0.093/0.101
+threaded | post-heavy empty | n=270 | median_ms=0.079/0.079 | p95_ms=0.115/0.119 | peak_ms=0.656/0.145
