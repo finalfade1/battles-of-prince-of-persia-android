@@ -197,7 +197,11 @@ std::string test_texture_sequences() {
                 for(unsigned k=0;k<4;++k) {
                     st[2*(i+k)]=static_cast<s16>(x*16+int(rng()%16));
                     st[2*(i+k)+1]=static_cast<s16>(y*16+int(rng()%16));
-                    rgb[i+k]=(rng()&63u)|((rng()&63u)<<8)|((rng()&63u)<<16);
+                    // Explicitly sequence RNG calls for compiler-independent inputs.
+                    const u32 r=rng()&63u;
+                    const u32 g=rng()&63u;
+                    const u32 b=rng()&63u;
+                    rgb[i+k]=r|(g<<8)|(b<<16);
                 }
             }
             a->LabShadeSequence(gpu,p,st.data(),rgb.data(),N,outa.data());
