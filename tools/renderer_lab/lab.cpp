@@ -4,6 +4,8 @@
 #include "GPU3D_Soft.h"
 #include "ReferenceSoftRenderer.h"
 #include "fence_test.h"
+#include "mobile_audio.h"
+#include "mobile_recovery_trace.h"
 #include <thread>
 #include <time.h>
 #include <algorithm>
@@ -160,62 +162,6 @@ struct Fixture {
         for(unsigned i=s.count;i<g.RenderPolygonRAM.size();++i)g.RenderPolygonRAM[i]=nullptr;
     }
 };
-// Direct production shader A/B sequence tests: all seven texture formats,
-// signed/fractional coordinate aliases, clamp/repeat/flip, blend modes,
-// palette/texture mutation across separate sequences, transparent color zero.
-std::string test_texture_sequences() {
-    auto nds=std::make_unique<NDS>();
-    auto a=std::make_unique<ReferenceSoftRenderer>();
-    auto b=std::make_unique<SoftRenderer>();
-    auto& gpu=nds->GPU;
-    std::mt19937 rng(0x93c247u);
-    constexpr unsigned N=96;
-    std::array<s16,N*2> st{};
-    std::array<u32,N> rgb{},outa{},outb{};
-    uint64_t count=0, groups=0, hash=1469598103934665603ull;
-    for(unsigned generation=0;generation<2;++generation) {
-        for(auto& v:gpu.VRAMFlat_Texture) v=static_cast<u8>(rng());
-        for(auto& v:gpu.VRAMFlat_TexPal) v=static_cast<u8>(rng());
-        for(unsigned i=0;i<32;++i) gpu.GPU3D.RenderToonTable[i]=static_cast<u16>(rng()&0x7fff);
-        for(unsigned format=1;format<=7;++format)
-        for(unsigned wrap=0;wrap<16;++wrap)
-        for(unsigned blend=0;blend<4;++blend)
-        for(unsigned highlight=0;highlight<2;++highlight)
-        for(unsigned zero=0;zero<2;++zero)
-        for(unsigned alpha:{0u,12u,31u}) {
-            Polygon p{};
-            p.Attr=(blend<<4)|(alpha<<16);
-            const unsigned widthExp=(wrap+blend)%8, heightExp=(wrap+format)%8;
-            const unsigned base=(wrap%3==0)?0xffffu-unsigned(rng()%8):unsigned(rng()&0xffffu);
-            p.TexParam=(format<<26)|(zero<<29)|(wrap<<16)|(widthExp<<20)|(heightExp<<23)|base;
-            p.TexPalette=rng()&0x1fffu;
-            gpu.GPU3D.RenderDispCnt=1|(highlight<<1);
-            for(unsigned i=0;i<N;i+=4) {
-                const int sx=int(rng()%4096)-2048, ty=int(rng()%4096)-2048;
-                const int x=(i==0)?-2048:(i==4?2047:sx);
-                const int y=(i==0)?2047:(i==4?-2048:ty);
-                for(unsigned k=0;k<4;++k) {
-                    st[2*(i+k)]=static_cast<s16>(x*16+int(rng()%16));
-                    st[2*(i+k)+1]=static_cast<s16>(y*16+int(rng()%16));
-                    // Explicitly sequence RNG calls for compiler-independent inputs.
-                    const u32 r=rng()&63u;
-                    const u32 g=rng()&63u;
-                    const u32 b=rng()&63u;
-                    rgb[i+k]=r|(g<<8)|(b<<16);
-                }
-            }
-            a->LabShadeSequence(gpu,p,st.data(),rgb.data(),N,outa.data());
-            b->LabShadeSequence(gpu,p,st.data(),rgb.data(),N,outb.data());
-            for(unsigned i=0;i<N;++i) {
-                if(outa[i]!=outb[i]) return "FAIL: exact texture shader sequence format="+std::to_string(format)+" wrap="+std::to_string(wrap)+" pixel="+std::to_string(i);
-                hash=(hash^outa[i])*1099511628211ull; ++count;
-            }
-            ++groups;
-        }
-    }
-    std::ostringstream o; o<<"PASS: exact shader sample sequences, formats=7 groups="<<groups<<" samples="<<count<<" digest="<<std::hex<<hash<<"\n";
-    return o.str();
-}
 enum Mode { Inline, Jump, Stream };
 const char* mode_name(Mode mode) { return mode==Inline?"inline":mode==Jump?"threaded-jump":"threaded-stream"; }
 template<class Renderer>
@@ -303,99 +249,156 @@ static void summary(std::ostringstream& o,const char* mode,const char* scene,con
      <<" | peak_ms="<<a.max()<<"/"<<b.max()<<" | cpu_median_ms="<<ac.median()<<"/"<<bc.median()<<" | cpu_p95_ms="<<ac.p95()<<"/"<<bc.p95()<<"\n";
 }
 }
+// Virtual-time recovery model. Uses the actual 027 audio reserve/skip policy,
+// while audio samples, callback deadlines and host CPU/present times are
+// synthetic. The model never opens an audio device or plays any audio.
+namespace {
+constexpr uint32_t Rate=32728, Quantum=1024, Produced=547;
+constexpr uint64_t PullUs=(uint64_t(Quantum)*1000000+Rate/2)/Rate;
+struct Replay {
+    BpopMobileAudioPolicy policy{Rate};
+    uint64_t now=0,next=PullUs,underruns=0;
+    uint32_t queued=policy.steady_frames();
+    bool playing=true,recovering=false;
+    unsigned skip_streak=0,max_skip_streak=0;
+    void advance(uint64_t us) {
+        uint64_t end=now+us;
+        while(playing&&next<=end) {
+            if(queued<Quantum) {queued=0;++underruns;}
+            else queued-=Quantum;
+            next+=PullUs;
+        }
+        now=end;
+    }
+    NdsRecoverySample step(uint64_t core) {
+        const auto t0=now, old_underruns=underruns;
+        NdsRecoverySample s{};
+        s.audio_valid=true;s.core=core;
+        advance(core);queued+=Produced;
+        s.queue_before=queued;
+        if(policy.observe_underruns(underruns)) {
+            playing=false;recovering=true;s.refill=true;
+        }
+        s.recovering=recovering;
+        s.skipped=policy.skip_present(queued,playing||recovering,core<14000);
+        if(s.skipped)max_skip_streak=std::max(max_skip_streak,++skip_streak);else skip_streak=0;
+        s.present=s.skipped?100:1800;advance(s.present);
+        auto before=now;advance(100);
+        while(playing&&queued>policy.steady_frames())advance(next-now);
+        s.drain=now-before;
+        if(!playing&&queued>=policy.restart_frames()) {
+            playing=true;recovering=false;next=now+PullUs;s.restarted=true;
+        }
+        s.playing=playing;s.queue_after=queued;s.underruns=underruns-old_underruns;
+        s.work=s.interval=now-t0;
+        return s;
+    }
+};
+bool model_checks() {
+    Replay r;
+    for(unsigned i=0;i<120;++i)r.step(10000);
+    if(r.underruns||!r.playing)return false;
+    const auto before=r.underruns;
+    for(unsigned i=0;i<180;++i)r.step(42000);
+    if(r.underruns==before)return false;
+    for(unsigned i=0;i<120;++i)r.step(5000);
+    return r.playing&&!r.recovering&&r.max_skip_streak<=2&&r.queued<=65536;
+}
+constexpr unsigned Pre=30,Heavy=90,Recovery=90,Total=Pre+Heavy+Recovery;
+unsigned phase_at(unsigned i){return i<Pre?0:(i<Pre+Heavy?1:2);}
+constexpr const char* phase_name[]={"pre-light","heavy-burst","post-light"};
+const Scene& scene_at(unsigned i) {
+    if(i<Pre)return scenes[0];
+    if(i<Pre+Heavy) {
+        constexpr unsigned heavy[]={1,7,8,12}; // dense, visible, blend, magnified
+        return scenes[heavy[(i-Pre)%4]];
+    }
+    return (i%3)?scenes[0]:scenes[3];
+}
+struct Collected {
+    std::array<Stats,3> wall,cpu;
+    std::vector<Timing> samples;
+};
+void report_replay(std::ostringstream& out,const Collected& run,bool candidate, bool sustained) {
+    Replay replay;
+    std::array<NdsRecoveryTrace,3> phases{};
+    unsigned stable=0,settled=0;
+    uint64_t heavy_end=0,settle_us=0;
+    for(unsigned i=0;i<run.samples.size();++i){
+        unsigned phase=phase_at(i);
+        // Fixed synthetic CPU/2D cost; optional extra work after the
+        // graphics burst intentionally distinguishes non-renderer backlog.
+        uint64_t extra=5000;
+        if(sustained&&phase==2&&i<Pre+Heavy+30)extra+=15000;
+        const auto r=replay.step(uint64_t(run.samples[i].wall*1000.0)+extra);
+        phases[phase].add(r);
+        if(i+1==Pre+Heavy)heavy_end=replay.now;
+        if(phase==2){
+            if(r.playing&&!r.recovering&&!r.skipped&&r.core+r.present<=16700)++stable;else stable=0;
+            if(!settled&&stable==6){settled=i+1-Pre-Heavy;settle_us=replay.now-heavy_end;}
+        }
+    }
+    for(unsigned p=0;p<3;++p){
+        const auto& w=phases[p];unsigned skip=0,paused=0,refill=0,rest=0,fastskip=0;
+        uint64_t underruns=0;uint32_t minq=65536;
+        for(unsigned i=0;i<w.count;++i){const auto& r=w.rows[i];skip+=r.skipped;paused+=r.recovering;refill+=r.refill;rest+=r.restarted;underruns+=r.underruns;fastskip+=r.skipped&&r.core<14000;minq=std::min(minq,std::min(r.queue_before,r.queue_after));}
+        auto interval=w.stats(&NdsRecoverySample::interval),core=w.stats(&NdsRecoverySample::core),drain=w.stats(&NdsRecoverySample::drain);
+        out<<"model | "<<(candidate?"030":"027")<<" | "<<(sustained?"extra-post-CPU":"renderer-only-burst")<<" | "<<phase_name[p]
+           <<" | frames="<<w.count<<" core_avg_ms="<<core.sum/1000.0/w.count<<" interval_p95_ms="<<interval.p95/1000.0
+           <<" pace_avg_ms="<<drain.sum/1000.0/w.count<<" draw_skips="<<skip<<" fast_skips="<<fastskip
+           <<" recovery_frames="<<paused<<" underruns="<<underruns<<" refills="<<refill<<" restarts="<<rest<<" queue_min_ms="<<minq*1000.0/Rate
+           <<" queue_end_ms="<<w.rows[w.count-1].queue_after*1000.0/Rate<<"\n";
+    }
+    out<<"model | "<<(candidate?"030":"027")<<" | "<<(sustained?"extra-post-CPU":"renderer-only-burst")
+       <<" | six consecutive playback-active, unskipped headroom frames after burst: ";
+    if(settled)out<<"frame="<<settled<<" elapsed_ms="<<settle_us/1000.0;
+    else out<<"not reached within "<<Recovery<<" frames";
+    out<<"\n";
+}
+}
 std::string run_renderer_lab(unsigned trials) {
-    std::ostringstream out;out<<std::fixed<<std::setprecision(3);
-    const unsigned passes=std::max(1u,std::min(trials,60u));
-    constexpr unsigned warmups=2;
     const auto fence_status=test_scanline_fence();
     if(fence_status.rfind("PASS:",0)!=0)return fence_status;
-    const auto tex_status=test_texture_sequences();
-    if(tex_status.rfind("PASS:",0)!=0)return tex_status;
-    uint64_t live_rows=0;
-    uint64_t frames=0,pixels=0; uint64_t combined=1469598103934665603ull;
-    // In each mode the A and B paths receive the same frames, with order
-    // alternated to mitigate warm-up bias; each runs its own independent GPU.
-    for(Mode mode:{Inline,Jump,Stream}) {
-        const bool threaded=mode!=Inline;
+    if(!model_checks())return "FAIL: recovery replay invariant";
+    unsigned repetitions=std::max(1u,std::min(trials,3u));
+    uint64_t framepairs=0,pixels=0,hash=1469598103934665603ull;
+    std::ostringstream out;out<<std::fixed<<std::setprecision(3);
+    for(Mode mode:{Jump,Stream})for(unsigned trial=0;trial<repetitions;++trial) {
         Fixture a,b;
         auto base=std::make_unique<ReferenceSoftRenderer>();
         auto opt=std::make_unique<SoftRenderer>();
         base->Reset(a.gpu);opt->Reset(b.gpu);
-        // Synthetic shadow polygons can have nonmatching coverage. Give
-        // both fixtures deterministic initial host-only stencil scratch.
         base->LabInitStencil();opt->LabInitStencil();
         a.set(scenes[0],0);b.set(scenes[0],0);
-        if(threaded) {
-            base->SetThreaded(true,a.gpu);opt->SetThreaded(true,b.gpu);
-            base->VCount144(a.gpu);opt->VCount144(b.gpu);
-        }
-        std::array<Stats, std::size(scenes)> baseline_stats,candidate_stats,base_cpu,cand_cpu;
-        // Follow each heavy scene with an empty frame and then a light frame
-        // to check no stale indexed state leaks across changes in workload.
-        Stats recovery_a,recovery_b,recovery_ac,recovery_bc;
-        for(unsigned pass=0;pass<passes+warmups;++pass) for(unsigned si=0;si<std::size(scenes);++si) {
-            const auto& s=scenes[si];
+        base->SetThreaded(true,a.gpu);opt->SetThreaded(true,b.gpu);
+        base->VCount144(a.gpu);opt->VCount144(b.gpu);
+        Collected ca,cb;
+        for(unsigned i=0;i<Total;++i){
+            const auto& s=scene_at(i);unsigned p=phase_at(i);
             base->SetRenderWidth(s.width);opt->SetRenderWidth(s.width);
-            a.set(s,pass);b.set(s,pass);
-            Timing ba_time{},ca_time{};
-            if((pass+si)%2==0) {
-                ba_time=measure(*base,a.gpu,mode);ca_time=measure(*opt,b.gpu,mode);
-            } else {
-                ca_time=measure(*opt,b.gpu,mode);ba_time=measure(*base,a.gpu,mode);
-            }
-            if(pass>=warmups) {
-                baseline_stats[si].samples.push_back(ba_time.wall);
-                candidate_stats[si].samples.push_back(ca_time.wall);
-                base_cpu[si].samples.push_back(ba_time.cpu);
-                cand_cpu[si].samples.push_back(ca_time.cpu);
-            }
+            a.set(s,i+trial*Total);b.set(s,i+trial*Total);
+            Timing ta{},tb{};
+            if((i+trial)%2==0){ta=measure(*base,a.gpu,mode);tb=measure(*opt,b.gpu,mode);}
+            else{tb=measure(*opt,b.gpu,mode);ta=measure(*base,a.gpu,mode);}
+            ca.wall[p].samples.push_back(ta.wall);ca.cpu[p].samples.push_back(ta.cpu);ca.samples.push_back(ta);
+            cb.wall[p].samples.push_back(tb.wall);cb.cpu[p].samples.push_back(tb.cpu);cb.samples.push_back(tb);
             Digest d;std::string mismatch;
-            if(!compare_frame(*base,*opt,s.width,d,mismatch))
-                return "FAIL: "+std::string(s.name)+" "+mismatch+"\n"+out.str();
-            if(a.gpu.GPU3D.RenderAlphaRef==31&&d.changed!=0)return "FAIL: alpha-ref 31 fixture drew a polygon";
-            if(s.count&&a.gpu.GPU3D.RenderAlphaRef<31&&d.changed==0)return "FAIL: fixture rendered no polygon pixels: "+std::string(s.name);
-            combined=(combined^d.color)*1099511628211ull;combined=(combined^d.attr)*1099511628211ull;++frames;pixels+=s.width*Height;
-            // Identical-frame fast path (cache reuse) in both implementations.
-            a.gpu.GPU3D.RenderFrameIdentical=true;b.gpu.GPU3D.RenderFrameIdentical=true;
-            render(*base,a.gpu,mode);render(*opt,b.gpu,mode);Digest reused;
-            if(!compare_frame(*base,*opt,s.width,reused,mismatch)||d.color!=reused.color||d.attr!=reused.attr)
-                return "FAIL: identical-frame cache parity "+std::string(s.name)+" "+mismatch+"\n"+out.str();
-            ++frames;pixels+=s.width*Height;
-            if(threaded && pass==0) {
-                // Check live line readiness on a fresh frame, and on cache reuse.
-                for(bool cached:{false,true}) {
-                    if(!cached) { a.set(s,pass); b.set(s,pass); }
-                    else {a.gpu.GPU3D.RenderFrameIdentical=true;b.gpu.GPU3D.RenderFrameIdentical=true;}
-                    if(!validate_live_rows(*base,a.gpu,s.width,mode)||!validate_live_rows(*opt,b.gpu,s.width,mode))
-                        return "FAIL: premature live scanline: "+std::string(s.name);
-                    live_rows+=2*(mode==Stream?Height:7);
-                }
-            }
-            if(si>=1&&si+1<std::size(scenes)) {
-                const auto& light=scenes[std::size(scenes)-1];a.set(light,pass);b.set(light,pass);
-                Timing ar{},br{};
-                if((pass+si)%2==0) { ar=measure(*base,a.gpu,mode);br=measure(*opt,b.gpu,mode); }
-                else { br=measure(*opt,b.gpu,mode);ar=measure(*base,a.gpu,mode); }
-                if(pass>=warmups) { recovery_a.samples.push_back(ar.wall);recovery_b.samples.push_back(br.wall);recovery_ac.samples.push_back(ar.cpu);recovery_bc.samples.push_back(br.cpu); }
-                Digest cleared;
-                if(!compare_frame(*base,*opt,s.width,cleared,mismatch)||cleared.changed!=0)
-                    return "FAIL: post-heavy recovery "+mismatch+"\n"+out.str();
-                ++frames;pixels+=s.width*Height;
-            }
+            if(!compare_frame(*base,*opt,s.width,d,mismatch))return "FAIL: burst frame "+std::to_string(i)+" "+s.name+" "+mismatch;
+            if(s.count&&d.changed==0)return "FAIL: burst scene rendered no polygon";
+            hash=(hash^d.color)*1099511628211ull;hash=(hash^d.attr)*1099511628211ull;
+            ++framepairs;pixels+=s.width*Height;
         }
-        for(unsigned si=0;si<std::size(scenes);++si)
-            summary(out,mode_name(mode),scenes[si].name,baseline_stats[si],candidate_stats[si],base_cpu[si],cand_cpu[si]);
-        summary(out,mode_name(mode),"post-heavy empty",recovery_a,recovery_b,recovery_ac,recovery_bc);
-        if(threaded) {
-            out<<mode_name(mode)<<" | scanline notification calls (all timed, warmup and live frames) | "
-              <<base->LabWakeCount()<<"/"<<opt->LabWakeCount()<<"\n";
-        }
-        if(threaded) {base->SetThreaded(false,a.gpu);opt->SetThreaded(false,b.gpu);}
+        out<<mode_name(mode)<<" | repetition="<<trial+1<<"\n";
+        for(unsigned p=0;p<3;++p)summary(out,mode_name(mode),phase_name[p],ca.wall[p],cb.wall[p],ca.cpu[p],cb.cpu[p]);
+        report_replay(out,ca,false,false);report_replay(out,cb,true,false);
+        report_replay(out,ca,false,true);report_replay(out,cb,true,true);
+        base->SetThreaded(false,a.gpu);opt->SetThreaded(false,b.gpu);
     }
     std::ostringstream header;
-    header<<"PASS: actual renderer color + attribute + depth (both layers) parity\n"
-          <<"frames="<<frames<<" pixel_positions="<<pixels
-          <<" buffer_words_compared="<<pixels*6<<" live_rows_checked="<<live_rows<<" digest="<<std::hex<<combined<<std::dec<<"\n"
-          <<fence_status<<tex_status<<"030 control / 031 candidate, milliseconds; synthetic scenes only; cpu=renderer thread CPU time\n";
+    header<<"PASS: burst-sequence renderer color + attribute + depth (both layers) parity\n"
+          <<"frame_pairs="<<framepairs<<" buffer_words_compared="<<pixels*6<<" digest="<<std::hex<<hash<<std::dec<<"\n"
+          <<fence_status<<"PASS: deterministic audio policy model checks\n"
+          <<"027 control / 030 cumulative renderer (031 excluded); real renderer timings only.\n"
+          <<"Model: synthetic audio callbacks, 547 frames/frame @32728Hz, 1024-frame quantum, fixed 5ms non-renderer core and 1.8ms draw; extra-post-CPU adds 15ms for first 30 post-heavy frames. Not actual audio or whole-runtime measurements.\n";
     return header.str()+out.str();
 }

@@ -1,15 +1,13 @@
-NDS Renderer Lab
+NDS Runtime Recovery Lab
 Contains the generic melonDS software rasterizer, baseline and optimized
 versions, and an independent synthetic geometry harness. No title assets,
 game logic, firmware or cartridge data are included.
 
-Corresponding source: https://github.com/finalfade1/battles-of-prince-of-persia-android/tree/perf/runtime-031-candidate
-The original generic renderer is contained in sources/vendor.tar.xz
-(vendor/ndsrecomp/runner/vendor/melonds); the candidate is produced by
-tools/renderer_lab/build.sh using tools/apply_nds_runtime_perf.py,
-native/NdsScanlineSchedule.h, tools/apply_nds_raster_perf.py,
-native/NdsScanlineFence.h, tools/apply_nds_sync_perf.py and
-tools/apply_nds_opaque_perf.py and tools/apply_nds_texture_perf.py. The app
-compares 030 (control) to 031. The build scripts and test-only bridge and UI
-are in tools/renderer_lab. The renderer and derived benchmark are distributed
-under GPL-3.0-or-later; preserve upstream notices in corresponding source.
+Corresponding source: https://github.com/finalfade1/battles-of-prince-of-persia-android/tree/perf/runtime-032-diagnostics
+The original generic renderer is contained in sources/vendor.tar.xz.
+The 027 control and cumulative 030 candidate are produced by build.sh
+using generic apply_nds_runtime_perf.py, apply_nds_raster_perf.py,
+apply_nds_sync_perf.py, apply_nds_opaque_perf.py. Candidate 031 is not applied.
+The model uses native/mobile_audio.h and native/mobile_recovery_trace.h.
+The renderer and derived benchmark are distributed under GPL-3.0-or-later;
+preserve upstream notices in corresponding source.

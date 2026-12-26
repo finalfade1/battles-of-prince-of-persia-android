@@ -20,17 +20,15 @@ from apply_nds_runtime_perf import CHANGES, apply_edit
 from apply_nds_raster_perf import transform_cpp as raster_cpp, transform_header as raster_header
 from apply_nds_sync_perf import transform_cpp as sync_cpp, transform_header as sync_header
 from apply_nds_opaque_perf import transform_cpp as opaque_cpp
-from apply_nds_texture_perf import transform_cpp as texture_cpp, transform_header as texture_header
 original=(v/'GPU3D_Soft.cpp').read_text()
 header=(v/'GPU3D_Soft.h').read_text()
 if '#include "NdsScanlineSchedule.h"' in original:
     raise SystemExit("Reference is already optimized; use pristine vendor source.")
-# Candidate 030 control; 031 adds only scanline-local decoded texel reuse.
+# Candidate 027 control; 030 cumulative renderer. 031 is deliberately excluded.
 for i,(old,new) in enumerate(CHANGES['vendor/melonds/GPU3D_Soft.cpp']):
     original=apply_edit(original,old,new,f'renderer:{i+1}')
-original=raster_cpp(original)
-header=sync_header(raster_header(header))
-original=opaque_cpp(sync_cpp(original))
+candidate_header=sync_header(raster_header(header))
+candidate_source=opaque_cpp(sync_cpp(raster_cpp(original)))
 # Test-only accessors and timing fields; do not ship these in the production patch.
 def lab_header(data, candidate):
     anchor="    void StopRenderThread();\n"
@@ -45,14 +43,7 @@ def lab_header(data, candidate):
     uint64_t LabWorkerCpuNs() const { return lab_worker_cpu_ns; }
     uint64_t lab_worker_cpu_ns=0;
 """
-    common=common.replace("WAKE_IMPL","ScanlineFence.LabWakeCount()")
-    common += """    void LabShadeSequence(const GPU& gpu, const Polygon& p, const s16* st, const u32* rgb, unsigned count, u32* output) const
-    {
-        CACHE_DECL
-        for(unsigned i=0;i<count;++i)
-            output[i]=RenderPixel(gpu,&p,rgb[i]&0xFF,(rgb[i]>>8)&0xFF,(rgb[i]>>16)&0xFF,st[2*i],st[2*i+1]CACHE_ARG);
-    }
-""".replace("CACHE_DECL","ScanlineTexel texel;" if candidate else "").replace("CACHE_ARG",",texel" if candidate else "")
+    common=common.replace("WAKE_IMPL","ScanlineFence.LabWakeCount()" if candidate else "Platform::LabPostCount(Sema_ScanlineCount)")
     data=data.replace('#include "Platform.h"','#include "Platform.h"\n#include <time.h>\n#include <cstdint>\nnamespace melonDS::Platform { uint64_t LabPostCount(Semaphore*); }',1)
     return data.replace(anchor,anchor+common,1)
 def lab_cpp(data):
@@ -69,9 +60,9 @@ for name, data in [('h',lab_header(header,False)),('cpp',lab_cpp(original))]:
     data=data.replace('"GPU3D_Soft.h"','"ReferenceSoftRenderer.h"')
     data=re.sub(r'\bDepthTest_([A-Za-z_]+)\b',r'ReferenceDepthTest_\1',data)
     (out/'reference'/('ReferenceSoftRenderer.'+name)).write_text(data)
-candidate=lab_cpp(texture_cpp(original))
+candidate=lab_cpp(candidate_source)
 (out/'candidate'/'GPU3D_Soft.cpp').write_text(candidate)
-(out/'candidate'/'GPU3D_Soft.h').write_text(lab_header(texture_header(header),True))
+(out/'candidate'/'GPU3D_Soft.h').write_text(lab_header(candidate_header,True))
 PY
 incs=(-I"$out/candidate" -I"$out/reference" -I"$vendor" -I"$root/native" -I"$lab")
 flags=(-DNDS_SCANLINE_FENCE_LAB=1 -std=c++17 -O2 -g -ffunction-sections -fdata-sections -fvisibility=hidden -fPIC -pthread)
