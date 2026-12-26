@@ -1,0 +1,12 @@
+NDS Renderer Lab
+Contains the generic melonDS software rasterizer, baseline and optimized
+versions, and an independent synthetic geometry harness. No title assets,
+game logic, firmware or cartridge data are included.
+
+Corresponding source: https://github.com/finalfade1/battles-of-prince-of-persia-android/tree/perf/runtime-027-candidate
+The baseline generic renderer is contained in sources/vendor.tar.xz
+(vendor/ndsrecomp/runner/vendor/melonds); the candidate is produced by
+tools/renderer_lab/build.sh using tools/apply_nds_runtime_perf.py and
+native/NdsScanlineSchedule.h. The build scripts and test-only bridge and UI
+are in tools/renderer_lab. The renderer and derived benchmark are distributed
+under GPL-3.0-or-later; preserve upstream notices in corresponding source.

@@ -1,0 +1,238 @@
+// Original synthetic scenes, not a reconstruction of any commercial game.
+#include "lab.h"
+#include "NDS.h"
+#include "GPU3D_Soft.h"
+#include "ReferenceSoftRenderer.h"
+#include "mobile_audio.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <iomanip>
+#include <memory>
+#include <numeric>
+#include <random>
+#include <sstream>
+#include <vector>
+
+namespace {
+using namespace melonDS;
+using Clock=std::chrono::steady_clock;
+struct Point { int x,y; };
+struct Scene {
+    const char* name;
+    unsigned width, count;
+    unsigned disp, flags;
+};
+enum : unsigned { Dense=1, Textured=2, Diverse=4, Empty=8 };
+constexpr Scene scenes[] = {
+    {"light triangles",256,32,0,0},
+    {"dense overlap",256,160,(1u<<3)|(1u<<4)|(1u<<5),Dense|Diverse},
+    {"small animated polygons",256,1600,(1u<<3)|(1u<<4),Diverse},
+    {"very sparse geometry",256,2048,0,Diverse},
+    {"textured effects",256,720,(1u<<0)|(1u<<3)|(1u<<4)|(1u<<7),Textured|Diverse},
+    {"wide geometry",448,1000,(1u<<3)|(1u<<4)|(1u<<5),Diverse},
+    {"empty recovery",256,0,0,Empty},
+};
+static constexpr unsigned Height=192;
+struct Fixture {
+    std::unique_ptr<NDS> nds=std::make_unique<NDS>();
+    GPU& gpu=nds->GPU;
+    std::vector<std::array<Vertex,4>> vertices;
+    std::vector<Polygon> polygons;
+    void set(const Scene& s,unsigned frame) {
+        auto& g=gpu.GPU3D;
+        g.RenderDispCnt=s.disp;
+        g.RenderAlphaRef=0;
+        g.RenderClearAttr1=0x3f1f0421;
+        g.RenderClearAttr2=0x00007fff;
+        g.RenderFogColor=0x1f000000u|0x4210u;
+        g.RenderFogOffset=0x00000100;
+        g.RenderFogShift=3;
+        for (unsigned i=0;i<34;++i) g.RenderFogDensityTable[i]=static_cast<uint8_t>(std::min(127u,i*3));
+        for (unsigned i=0;i<8;++i) g.RenderEdgeTable[i]=static_cast<uint16_t>(0x1fu | ((i*3u)<<5));
+        for (unsigned i=0;i<32;++i) g.RenderToonTable[i]=static_cast<uint16_t>(i | ((31-i)<<5) | (i<<10));
+        g.RenderFrameIdentical=false;
+        g.AbortFrame=false;
+        // A procedural direct-color checker texture, no imported imagery.
+        for(unsigned y=0;y<8;++y) for(unsigned x=0;x<8;++x) {
+            uint16_t v=static_cast<uint16_t>(0x8000u|((x*4u)&31u)|((y*4u&31u)<<5)|((((x+y)%8)*4u)<<10));
+            std::memcpy(gpu.VRAMFlat_Texture+(y*8+x)*2,&v,2);
+        }
+        vertices.assign(s.count,{});
+        polygons.assign(s.count,{});
+        g.RenderNumPolygons=s.count;
+        std::mt19937 rng(0x27182u + frame*103u+s.count*37u);
+        for (unsigned i=0;i<s.count;++i) {
+            auto& p=polygons[i]; auto& vs=vertices[i];
+            // Stay inside the target surface; vary footprint and orientation.
+            int w=(s.flags&Dense)?int(s.width*2/3):4+int(rng()%22);
+            int h=(s.flags&Dense)?130:2+int(rng()%16);
+            if(s.count==2048) {w=2+int(rng()%4);h=1+int(rng()%3);}
+            int x=int(rng()%(s.width-w)), y=int(rng()%(Height-h));
+            if(i%97==0) y=0;
+            if(i%101==0) y=Height-h;
+            bool horizontal=(s.flags&Diverse)&&i%79==0;
+            if(horizontal) h=0;
+            bool triangle=(i%3==0)&&!horizontal;
+            std::array<Point,4> pts{Point{x,y},Point{x,y+h},Point{x+w,y+h},Point{x+w,y}};
+            unsigned n=4;
+            if(triangle) { pts={Point{x+w/2,y},Point{x,y+h},Point{x+w,y+h},Point{0,0}}; n=3; }
+            bool facing=(i%2==0);
+            if(!facing) std::reverse(pts.begin()+1,pts.begin()+n);
+            p.NumVertices=n; p.FacingView=facing;
+            p.Degenerate=(s.flags&Diverse)&&i%131==0&&!horizontal;
+            p.Type=horizontal?1:0;
+            p.VTop=0; p.VBottom=0;
+            for(unsigned j=0;j<n;++j) {
+                auto& v=vs[j];
+                v.FinalPosition[0]=pts[j].x;v.FinalPosition[1]=pts[j].y;
+                v.HiresPosition[0]=pts[j].x*16;v.HiresPosition[1]=pts[j].y*16;
+                v.FinalColor[0]=int((rng()%32)*16+15);
+                v.FinalColor[1]=int((rng()%32)*16+15);
+                v.FinalColor[2]=int((rng()%32)*16+15);
+                v.TexCoords[0]=static_cast<int16_t>((j%2)*112);
+                v.TexCoords[1]=static_cast<int16_t>((j/2)*112);
+                p.Vertices[j]=&v;
+                p.FinalZ[j]=static_cast<int32_t>(0x050000u+(i%128u)*0x5000u+(j%2)*0x100u);
+                p.FinalW[j]=0x1000+(int((i+j)%4)*0x80);
+                if(pts[j].y<pts[p.VTop].y)p.VTop=j;
+                if(pts[j].y>pts[p.VBottom].y)p.VBottom=j;
+            }
+            p.YTop=pts[p.VTop].y;p.YBottom=pts[p.VBottom].y;
+            p.XTop=pts[p.VTop].x;p.XBottom=pts[p.VBottom].x;
+            p.WBuffer=(s.flags&Diverse)&&i%9==0;
+            // Use depth values in the W-buffer range for those polygons.
+            if(p.WBuffer) for(unsigned j=0;j<n;++j)p.FinalZ[j]=p.FinalW[j];
+            unsigned alpha=31;
+            if((s.flags&Diverse)&&i%7==0)alpha=12;
+            if((s.flags&Diverse)&&i%23==0)alpha=0;
+            p.Translucent=alpha>0&&alpha<31;
+            p.Attr=((i%63u)<<24)|(alpha<<16);
+            if((s.flags&Diverse)&&i%11==0)p.Attr|=1u<<15;
+            if((s.flags&Textured)&&i%2==0)p.TexParam=7u<<26; // 8x8 direct color
+            // Ordered shadow mask followed by a shadow polygon, same geometry
+            // mechanisms as other test polygons. Random synthetic scene only.
+            if((s.flags&Diverse)&&i%67==1) {p.IsShadowMask=true;p.Attr=(p.Attr&0x00ffffffu)|(3u<<4);}
+            if((s.flags&Diverse)&&i%67==2) {p.IsShadow=true;p.Attr|=(3u<<4);}
+            g.RenderPolygonRAM[i]=&p;
+        }
+        for(unsigned i=s.count;i<g.RenderPolygonRAM.size();++i)g.RenderPolygonRAM[i]=nullptr;
+    }
+};
+template<class Renderer>
+void render(Renderer& r,GPU& gpu) {
+    r.RenderFrame(gpu);
+    // Reading a later row before VCount144 exercises scanline-ready signaling.
+    (void)r.GetLine(80);
+    r.VCount144(gpu);
+}
+struct Digest { uint64_t color=1469598103934665603ull, attr=1469598103934665603ull; unsigned changed=0; };
+template<class A,class B>
+bool compare_frame(A& a,B& b,unsigned width,Digest& d,std::string& mismatch) {
+    for(unsigned y=0;y<Height;++y) {
+        const auto* ac=a.GetLine(y);const auto* bc=b.GetLine(y);
+        const auto* aa=a.GetAttrLine(y);const auto* ba=b.GetAttrLine(y);
+        for(unsigned x=0;x<width;++x) {
+            if(ac[x]!=bc[x]||aa[x]!=ba[x]) {
+                std::ostringstream m;m<<"row="<<y<<" column="<<x
+                  <<" color="<<std::hex<<ac[x]<<"/"<<bc[x]
+                  <<" attr="<<aa[x]<<"/"<<ba[x];mismatch=m.str();return false;
+            }
+            d.color=(d.color^ac[x])*1099511628211ull;
+            d.attr=(d.attr^aa[x])*1099511628211ull;
+            // A non-clear polygon ID proves the scene actually rendered.
+            if((aa[x]>>24&0x3f)!=0x3f)d.changed++;
+        }
+    }
+    return true;
+}
+template<class Renderer>
+double measure(Renderer& r,GPU& gpu) {
+    auto t=Clock::now();render(r,gpu);
+    return std::chrono::duration<double,std::milli>(Clock::now()-t).count();
+}
+struct Stats {
+    std::vector<double> samples;
+    double median() const { auto c=samples;std::sort(c.begin(),c.end());return c[c.size()/2]; }
+    double max() const { return *std::max_element(samples.begin(),samples.end()); }
+    double p95() const {auto c=samples;std::sort(c.begin(),c.end());return c[(c.size()*95+99)/100-1];}
+};
+static void summary(std::ostringstream& o,const char* mode,const char* scene,const Stats& a,const Stats& b) {
+    o<<mode<<" | "<<scene<<" | n="<<a.samples.size()
+     <<" | median_ms="<<a.median()<<"/"<<b.median()
+     <<" | p95_ms="<<a.p95()<<"/"<<b.p95()
+     <<" | peak_ms="<<a.max()<<"/"<<b.max()<<"\n";
+}
+}
+std::string run_renderer_lab(unsigned trials) {
+    std::ostringstream out;out<<std::fixed<<std::setprecision(3);
+    const unsigned passes=std::max(1u,std::min(trials,60u));
+    constexpr unsigned warmups=2;
+    uint64_t frames=0,pixels=0; uint64_t combined=1469598103934665603ull;
+    // In each mode the A and B paths receive the same frames, with order
+    // alternated to mitigate warm-up bias; each runs its own independent GPU.
+    for(bool threaded:{false,true}) {
+        Fixture a,b;
+        auto base=std::make_unique<ReferenceSoftRenderer>();
+        auto opt=std::make_unique<SoftRenderer>();
+        base->Reset(a.gpu);opt->Reset(b.gpu);
+        a.set(scenes[0],0);b.set(scenes[0],0);
+        if(threaded) {
+            base->SetThreaded(true,a.gpu);opt->SetThreaded(true,b.gpu);
+            base->VCount144(a.gpu);opt->VCount144(b.gpu);
+        }
+        std::array<Stats, std::size(scenes)> baseline_stats,candidate_stats;
+        // Follow each heavy scene with an empty frame and then a light frame
+        // to check no stale indexed state leaks across changes in workload.
+        Stats recovery_a,recovery_b;
+        for(unsigned pass=0;pass<passes+warmups;++pass) for(unsigned si=0;si<std::size(scenes);++si) {
+            const auto& s=scenes[si];
+            base->SetRenderWidth(s.width);opt->SetRenderWidth(s.width);
+            a.set(s,pass);b.set(s,pass);
+            double ba_time,ca_time;
+            if((pass+si)%2==0) {
+                ba_time=measure(*base,a.gpu);ca_time=measure(*opt,b.gpu);
+            } else {
+                ca_time=measure(*opt,b.gpu);ba_time=measure(*base,a.gpu);
+            }
+            if(pass>=warmups) {
+                baseline_stats[si].samples.push_back(ba_time);
+                candidate_stats[si].samples.push_back(ca_time);
+            }
+            Digest d;std::string mismatch;
+            if(!compare_frame(*base,*opt,s.width,d,mismatch))
+                return "FAIL: "+std::string(s.name)+" "+mismatch+"\n"+out.str();
+            if(s.count&&d.changed==0)return "FAIL: fixture rendered no polygon pixels: "+std::string(s.name);
+            combined=(combined^d.color)*1099511628211ull;combined=(combined^d.attr)*1099511628211ull;++frames;pixels+=s.width*Height;
+            // Identical-frame fast path (cache reuse) in both implementations.
+            a.gpu.GPU3D.RenderFrameIdentical=true;b.gpu.GPU3D.RenderFrameIdentical=true;
+            render(*base,a.gpu);render(*opt,b.gpu);Digest reused;
+            if(!compare_frame(*base,*opt,s.width,reused,mismatch)||d.color!=reused.color||d.attr!=reused.attr)
+                return "FAIL: identical-frame cache parity "+std::string(s.name)+" "+mismatch+"\n"+out.str();
+            ++frames;pixels+=s.width*Height;
+            if(si>=1&&si+1<std::size(scenes)) {
+                const auto& light=scenes[std::size(scenes)-1];a.set(light,pass);b.set(light,pass);
+                double ar,br;
+                if((pass+si)%2==0) { ar=measure(*base,a.gpu);br=measure(*opt,b.gpu); }
+                else { br=measure(*opt,b.gpu);ar=measure(*base,a.gpu); }
+                if(pass>=warmups) { recovery_a.samples.push_back(ar);recovery_b.samples.push_back(br); }
+                Digest cleared;
+                if(!compare_frame(*base,*opt,s.width,cleared,mismatch)||cleared.changed!=0)
+                    return "FAIL: post-heavy recovery "+mismatch+"\n"+out.str();
+                ++frames;pixels+=s.width*Height;
+            }
+        }
+        for(unsigned si=0;si<std::size(scenes);++si)
+            summary(out,threaded?"threaded":"inline",scenes[si].name,baseline_stats[si],candidate_stats[si]);
+        summary(out,threaded?"threaded":"inline","post-heavy empty",recovery_a,recovery_b);
+        if(threaded) {base->SetThreaded(false,a.gpu);opt->SetThreaded(false,b.gpu);}
+    }
+    std::ostringstream header;
+    header<<"PASS: actual renderer color + attribute parity\n"
+          <<"frames="<<frames<<" pixel_positions="<<pixels
+          <<" buffer_words_compared="<<pixels*2<<" digest="<<std::hex<<combined<<std::dec<<"\n"
+          <<"baseline/candidate, milliseconds; synthetic scenes only\n";
+    return header.str()+out.str();
+}
