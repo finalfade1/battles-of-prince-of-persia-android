@@ -12,7 +12,7 @@ jar="$ANDROID_HOME/platforms/android-35/android.jar"
 test -f "$jar"
 bash "$src/../build.sh" "$runner" "$out/native" android
 mkdir -p "$out/classes" "$out/dex" "$out/package/lib/arm64-v8a" "$out/package/assets"
-javac -source 8 -target 8 -bootclasspath "$jar" -d "$out/classes" "$src/MainActivity.java"
+javac --release 8 -classpath "$jar" -d "$out/classes" "$src/MainActivity.java"
 "$tools/d8" --min-api 28 --lib "$jar" --output "$out/dex" $(find "$out/classes" -name '*.class')
 "$tools/aapt2" link -o "$out/unsigned.apk" --manifest "$src/AndroidManifest.xml" -I "$jar"
 cp "$out/dex/classes.dex" "$out/package/"
