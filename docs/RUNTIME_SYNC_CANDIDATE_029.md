@@ -50,3 +50,16 @@ The new patch checks all source anchors before writing and rejects a
 conflicting existing header. Reapply is idempotent; incompatible anchor
 rollback test passes. No automatic selection, title packaging, or release.
 Android lab uses app ID org.finalfade.ndslab029; device runs pending.
+
+Final lab validation correction: the synthetic shadow fixtures read initial
+stencil scratch when coverage is not paired. Initialize both lab-only
+stencil buffers to zero after Reset, without changing production code.
+The earlier host A/B tests passed but their aggregate digests differed between
+machines. The corrected harness produced identical digest 151fc6d4cf9ebe7e
+on two local runs and the archived-source CI run (2,976 frame pairs,
+941,359,104 buffer words, 8,756 live rows). CI notifications were
+125,547 -> 1,034 jump and 125,547 -> 53,878 stream. CI stream post-heavy
+empty p95 0.264 -> 0.187 ms; stream dense p95 7.993 -> 8.082 ms. This is
+not a general wall-time speedup; benchmark on ARM64 before selection.
+CI build 51992457829 succeeded; APK signed, zipaligned, SHA-256 verified,
+AArch64 ELF with 16 KiB LOAD alignment and expected JNI symbol verified.
