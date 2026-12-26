@@ -6,6 +6,7 @@
 #include "fence_test.h"
 #include "mobile_audio.h"
 #include "mobile_recovery_trace.h"
+#include "recovery_model.h"
 #include <thread>
 #include <time.h>
 #include <algorithm>
@@ -249,68 +250,18 @@ static void summary(std::ostringstream& o,const char* mode,const char* scene,con
      <<" | peak_ms="<<a.max()<<"/"<<b.max()<<" | cpu_median_ms="<<ac.median()<<"/"<<bc.median()<<" | cpu_p95_ms="<<ac.p95()<<"/"<<bc.p95()<<"\n";
 }
 }
-// Virtual-time recovery model. Uses the actual 027 audio reserve/skip policy,
-// while audio samples, callback deadlines and host CPU/present times are
-// synthetic. The model never opens an audio device or plays any audio.
+// Same actual renderer trace for every policy, with no repeated rendering
+// between policies. Only the virtual recovery policy differs.
 namespace {
-constexpr uint32_t Rate=32728, Quantum=1024, Produced=547;
-constexpr uint64_t PullUs=(uint64_t(Quantum)*1000000+Rate/2)/Rate;
-struct Replay {
-    BpopMobileAudioPolicy policy{Rate};
-    uint64_t now=0,next=PullUs,underruns=0;
-    uint32_t queued=policy.steady_frames();
-    bool playing=true,recovering=false;
-    unsigned skip_streak=0,max_skip_streak=0;
-    void advance(uint64_t us) {
-        uint64_t end=now+us;
-        while(playing&&next<=end) {
-            if(queued<Quantum) {queued=0;++underruns;}
-            else queued-=Quantum;
-            next+=PullUs;
-        }
-        now=end;
-    }
-    NdsRecoverySample step(uint64_t core) {
-        const auto t0=now, old_underruns=underruns;
-        NdsRecoverySample s{};
-        s.audio_valid=true;s.core=core;
-        advance(core);queued+=Produced;
-        s.queue_before=queued;
-        if(policy.observe_underruns(underruns)) {
-            playing=false;recovering=true;s.refill=true;
-        }
-        s.recovering=recovering;
-        s.skipped=policy.skip_present(queued,playing||recovering,core<14000);
-        if(s.skipped)max_skip_streak=std::max(max_skip_streak,++skip_streak);else skip_streak=0;
-        s.present=s.skipped?100:1800;advance(s.present);
-        auto before=now;advance(100);
-        while(playing&&queued>policy.steady_frames())advance(next-now);
-        s.drain=now-before;
-        if(!playing&&queued>=policy.restart_frames()) {
-            playing=true;recovering=false;next=now+PullUs;s.restarted=true;
-        }
-        s.playing=playing;s.queue_after=queued;s.underruns=underruns-old_underruns;
-        s.work=s.interval=now-t0;
-        return s;
-    }
-};
-bool model_checks() {
-    Replay r;
-    for(unsigned i=0;i<120;++i)r.step(10000);
-    if(r.underruns||!r.playing)return false;
-    const auto before=r.underruns;
-    for(unsigned i=0;i<180;++i)r.step(42000);
-    if(r.underruns==before)return false;
-    for(unsigned i=0;i<120;++i)r.step(5000);
-    return r.playing&&!r.recovering&&r.max_skip_streak<=2&&r.queued<=65536;
-}
-constexpr unsigned Pre=30,Heavy=90,Recovery=90,Total=Pre+Heavy+Recovery;
-unsigned phase_at(unsigned i){return i<Pre?0:(i<Pre+Heavy?1:2);}
+using recovery033::Pre;
+using recovery033::Heavy;
+using recovery033::Total;
+using recovery033::phase_at;
 constexpr const char* phase_name[]={"pre-light","heavy-burst","post-light"};
 const Scene& scene_at(unsigned i) {
     if(i<Pre)return scenes[0];
     if(i<Pre+Heavy) {
-        constexpr unsigned heavy[]={1,7,8,12}; // dense, visible, blend, magnified
+        constexpr unsigned heavy[]={1,7,8,12};
         return scenes[heavy[(i-Pre)%4]];
     }
     return (i%3)?scenes[0]:scenes[3];
@@ -319,47 +270,30 @@ struct Collected {
     std::array<Stats,3> wall,cpu;
     std::vector<Timing> samples;
 };
-void report_replay(std::ostringstream& out,const Collected& run,bool candidate, bool sustained) {
-    Replay replay;
-    std::array<NdsRecoveryTrace,3> phases{};
-    unsigned stable=0,settled=0;
-    uint64_t heavy_end=0,settle_us=0;
-    for(unsigned i=0;i<run.samples.size();++i){
-        unsigned phase=phase_at(i);
-        // Fixed synthetic CPU/2D cost; optional extra work after the
-        // graphics burst intentionally distinguishes non-renderer backlog.
-        uint64_t extra=5000;
-        if(sustained&&phase==2&&i<Pre+Heavy+30)extra+=15000;
-        const auto r=replay.step(uint64_t(run.samples[i].wall*1000.0)+extra);
-        phases[phase].add(r);
-        if(i+1==Pre+Heavy)heavy_end=replay.now;
-        if(phase==2){
-            if(r.playing&&!r.recovering&&!r.skipped&&r.core+r.present<=16700)++stable;else stable=0;
-            if(!settled&&stable==6){settled=i+1-Pre-Heavy;settle_us=replay.now-heavy_end;}
+bool replay033(std::ostringstream& out,const Collected& trace) {
+    using namespace recovery033;
+    for(bool sustained:{false,true}){
+        std::vector<uint64_t> core;
+        for(unsigned i=0;i<trace.samples.size();++i){
+            uint64_t extra=5000;
+            if(sustained&&phase_at(i)==2&&i<Pre+Heavy+30)extra+=15000;
+            core.push_back(uint64_t(trace.samples[i].wall*1000.0)+extra);
+        }
+        for(Policy p:{Legacy,Cadence,Display,Both}){
+            auto r=run(core,p,{1024,1800,false,0});
+            if(!r.valid)return false;
+            row(out,sustained?"030-extra-post-CPU":"030-renderer-only",p,r);
         }
     }
-    for(unsigned p=0;p<3;++p){
-        const auto& w=phases[p];unsigned skip=0,paused=0,refill=0,rest=0,fastskip=0;
-        uint64_t underruns=0;uint32_t minq=65536;
-        for(unsigned i=0;i<w.count;++i){const auto& r=w.rows[i];skip+=r.skipped;paused+=r.recovering;refill+=r.refill;rest+=r.restarted;underruns+=r.underruns;fastskip+=r.skipped&&r.core<14000;minq=std::min(minq,std::min(r.queue_before,r.queue_after));}
-        auto interval=w.stats(&NdsRecoverySample::interval),core=w.stats(&NdsRecoverySample::core),drain=w.stats(&NdsRecoverySample::drain);
-        out<<"model | "<<(candidate?"030":"027")<<" | "<<(sustained?"extra-post-CPU":"renderer-only-burst")<<" | "<<phase_name[p]
-           <<" | frames="<<w.count<<" core_avg_ms="<<core.sum/1000.0/w.count<<" interval_p95_ms="<<interval.p95/1000.0
-           <<" pace_avg_ms="<<drain.sum/1000.0/w.count<<" draw_skips="<<skip<<" fast_skips="<<fastskip
-           <<" recovery_frames="<<paused<<" underruns="<<underruns<<" refills="<<refill<<" restarts="<<rest<<" queue_min_ms="<<minq*1000.0/Rate
-           <<" queue_end_ms="<<w.rows[w.count-1].queue_after*1000.0/Rate<<"\n";
-    }
-    out<<"model | "<<(candidate?"030":"027")<<" | "<<(sustained?"extra-post-CPU":"renderer-only-burst")
-       <<" | six consecutive playback-active, unskipped headroom frames after burst: ";
-    if(settled)out<<"frame="<<settled<<" elapsed_ms="<<settle_us/1000.0;
-    else out<<"not reached within "<<Recovery<<" frames";
-    out<<"\n";
+    return true;
 }
 }
 std::string run_renderer_lab(unsigned trials) {
     const auto fence_status=test_scanline_fence();
     if(fence_status.rfind("PASS:",0)!=0)return fence_status;
-    if(!model_checks())return "FAIL: recovery replay invariant";
+    if(!recovery033::self_test())return "FAIL: recovery replay invariant";
+    std::ostringstream matrix;matrix<<std::fixed<<std::setprecision(3);
+    if(!recovery033::matrix(matrix))return "FAIL: stress matrix invariant";
     unsigned repetitions=std::max(1u,std::min(trials,3u));
     uint64_t framepairs=0,pixels=0,hash=1469598103934665603ull;
     std::ostringstream out;out<<std::fixed<<std::setprecision(3);
@@ -390,15 +324,15 @@ std::string run_renderer_lab(unsigned trials) {
         }
         out<<mode_name(mode)<<" | repetition="<<trial+1<<"\n";
         for(unsigned p=0;p<3;++p)summary(out,mode_name(mode),phase_name[p],ca.wall[p],cb.wall[p],ca.cpu[p],cb.cpu[p]);
-        report_replay(out,ca,false,false);report_replay(out,cb,true,false);
-        report_replay(out,ca,false,true);report_replay(out,cb,true,true);
+        if(!replay033(out,cb))return "FAIL: measured-trace policy replay invariant";
         base->SetThreaded(false,a.gpu);opt->SetThreaded(false,b.gpu);
     }
     std::ostringstream header;
     header<<"PASS: burst-sequence renderer color + attribute + depth (both layers) parity\n"
           <<"frame_pairs="<<framepairs<<" buffer_words_compared="<<pixels*6<<" digest="<<std::hex<<hash<<std::dec<<"\n"
-          <<fence_status<<"PASS: deterministic audio policy model checks\n"
-          <<"027 control / 030 cumulative renderer (031 excluded); real renderer timings only.\n"
-          <<"Model: synthetic audio callbacks, 547 frames/frame @32728Hz, 1024-frame quantum, fixed 5ms non-renderer core and 1.8ms draw; extra-post-CPU adds 15ms for first 30 post-heavy frames. Not actual audio or whole-runtime measurements.\n";
+          <<fence_status<<"PASS: sample conservation, bounded skips, callback and forced-stall recovery checks\n"
+          <<"027 control / 030 cumulative renderer (031 excluded). Identical measured 030 trace replayed under four synthetic policies.\n"
+          <<"Model only: 547 samples/frame @32728Hz; measured-trace replay 1024-frame pulls, fixed +5ms core, +15ms first 30 post-burst frames in extra-CPU scenario, 1.8ms draw. 1ms pacing polls. No device audio or gameplay. Candidate cadence permits one callback of high-water slack and sleeps only at/above steady reserve; display changes bounded skipping. Stress matrix = 128 scenarios per policy (four core severities, two recovery loads, four quantum sizes 1024-8192, two presentation costs, two jitter settings). Missing = simulated audio samples per channel; paused = model time playback held. Settle is six playback-active, unskipped headroom frames, not actual frame cadence.\n"
+          <<matrix.str();
     return header.str()+out.str();
 }

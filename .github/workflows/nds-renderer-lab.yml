@@ -1,8 +1,8 @@
-name: Generic NDS runtime recovery lab 032
+name: Generic NDS runtime pacing lab 033
 on:
   push:
-    branches: [perf/runtime-032-diagnostics]
-    paths: [tools/renderer_lab/**, native/**, tools/apply_nds_runtime_perf.py, tools/apply_nds_raster_perf.py, tools/apply_nds_sync_perf.py, tools/apply_nds_opaque_perf.py, tools/apply_nds_recovery_trace.py, tools/mobile_recovery_trace_test.cpp, .github/workflows/nds-renderer-lab.yml]
+    branches: [perf/runtime-033-pacing-lab]
+    paths: [tools/renderer_lab/**, native/**, tools/apply_nds_runtime_perf.py, tools/apply_nds_raster_perf.py, tools/apply_nds_sync_perf.py, tools/apply_nds_opaque_perf.py, tools/apply_nds_recovery_trace.py, tools/mobile_recovery_trace_test.cpp, tools/recovery_policy_test.cpp, .github/workflows/nds-renderer-lab.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,26 +24,15 @@ jobs:
           mkdir -p reports
           bash tools/renderer_lab/build.sh "$r" "$RUNNER_TEMP/nds-host" host
           timeout 180 "$RUNNER_TEMP/nds-host/renderer-lab" 2 | tee reports/HOST_RENDERER_PARITY.txt
-      - name: Validate recovery trace and generic integration
+      - name: Validate pacing policies and synthetic stress matrix
         shell: bash
         run: |
           set -euo pipefail
-          v="$RUNNER_TEMP/nds-generic/vendor"
-          r="$v/ndsrecomp/runner"
-          g++ -std=c++17 -O2 -Inative tools/mobile_recovery_trace_test.cpp -o "$RUNNER_TEMP/recovery-trace-test"
-          "$RUNNER_TEMP/recovery-trace-test" | tee reports/HOST_RECOVERY_TRACE.txt
-          # Use a separate copy so the diagnostic renderer build reads pristine inputs.
-          cp -a "$r" "$RUNNER_TEMP/nds-trace-runner"
-          dst="$RUNNER_TEMP/nds-trace-runner"
-          python3 tools/apply_nds_runtime_perf.py --runner-root "$dst" --native-root native
-          python3 tools/apply_nds_recovery_trace.py --runner-root "$dst" --native-root native
-          sha256sum "$dst/src/frontend.cpp" "$dst/src/mobile_recovery_trace.h" > "$RUNNER_TEMP/recovery-before.sha"
-          python3 tools/apply_nds_recovery_trace.py --runner-root "$dst" --native-root native
-          sha256sum -c "$RUNNER_TEMP/recovery-before.sha"
-          g++ -std=c++17 -DNDS_HAVE_SDL2=1 -DNDS_MOBILE_FRONTEND=1 -fsyntax-only \
-            -Inative -I"$dst/src" -I"$dst/vendor/melonds" -I"$v/SDL/include" \
-            -I"$v/ndsrecomp/recompiler/armv4t" -I"$v/recomp-ui/src" \
-            -I"$v/ndsrecomp/external/arm-recomp-core/common" "$dst/src/frontend.cpp"
+          g++ -std=c++17 -O2 -Inative tools/recovery_policy_test.cpp -o "$RUNNER_TEMP/recovery-policy-test"
+          "$RUNNER_TEMP/recovery-policy-test" | tee reports/HOST_POLICY_MATRIX.txt
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Inative tools/recovery_policy_test.cpp -o "$RUNNER_TEMP/recovery-policy-san"
+          ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/recovery-policy-san" > "$RUNNER_TEMP/policy-san.txt"
+          diff reports/HOST_POLICY_MATRIX.txt "$RUNNER_TEMP/policy-san.txt"
       - name: Build isolated Android ARM64 diagnostic
         shell: bash
         run: |
@@ -58,11 +47,11 @@ jobs:
             "$sdk" "ndk;27.1.12297006" "build-tools;35.0.0" "platforms;android-35"
           fi
           bash tools/renderer_lab/android/build-apk.sh "$r" "$RUNNER_TEMP/nds-apk"
-          cp "$RUNNER_TEMP/nds-apk/"{NDS_Runtime_Recovery_Lab_v0.1.apk,SHA256SUMS.txt} reports/
+          cp "$RUNNER_TEMP/nds-apk/"{NDS_Runtime_Pacing_Lab_v0.1.apk,SHA256SUMS.txt} reports/
       - name: Upload isolated lab APK and host results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: NDS-Runtime-Recovery-Lab-v0.1
+          name: NDS-Runtime-Pacing-Lab-v0.1
           path: reports/
           if-no-files-found: error

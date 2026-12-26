@@ -1,13 +1,13 @@
-NDS Runtime Recovery Lab
+NDS Runtime Pacing Lab
 Contains the generic melonDS software rasterizer, baseline and optimized
 versions, and an independent synthetic geometry harness. No title assets,
 game logic, firmware or cartridge data are included.
 
-Corresponding source: https://github.com/finalfade1/battles-of-prince-of-persia-android/tree/perf/runtime-032-diagnostics
+Corresponding source: https://github.com/finalfade1/battles-of-prince-of-persia-android/tree/perf/runtime-033-pacing-lab
 The original generic renderer is contained in sources/vendor.tar.xz.
 The 027 control and cumulative 030 candidate are produced by build.sh
 using generic apply_nds_runtime_perf.py, apply_nds_raster_perf.py,
 apply_nds_sync_perf.py, apply_nds_opaque_perf.py. Candidate 031 is not applied.
-The model uses native/mobile_audio.h and native/mobile_recovery_trace.h.
+The model uses native/mobile_audio.h, native/mobile_recovery_policy.h and tools/renderer_lab/recovery_model.h. Synthetic replay only.
 The renderer and derived benchmark are distributed under GPL-3.0-or-later;
 preserve upstream notices in corresponding source.
