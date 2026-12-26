@@ -58,3 +58,14 @@ python3 tools/apply_nds_opaque_perf.py --runner-root /path/to/runner
 Lab app ID org.finalfade.ndslab030 (separate from game and older labs),
 SDK 28+, standalone ARM64 diagnostic only. No title data, assets, game
 execution, or save data. No production release or automatic selection.
+
+Final validation: ASan/UBSan 3 repeats (555 paired frames, 173,629,440
+buffer words, 10,348 live rows) passed with leak detection disabled because
+the host ptrace environment blocks LeakSanitizer, not a confirmed leak check.
+Independent archived-source CI run 52013161075 passed full 30 repeats
+with the identical final host digest 75e98a854f8ac4be. CI inline dense median
+7.443 -> 6.053 ms, visible 11.642 -> 9.512 ms; stream visible p95 12.107 ->
+10.033 ms. Stream post-heavy recovery p95 0.216 -> 0.299 ms regressed
+while CPU p95 remained essentially unchanged (0.162 -> 0.159 ms).
+Signed isolated APK passed signature and zipalign checks, archive and
+APK SHA checks, and expected ARM64/JNI/16KiB ELF checks. Device test pending.
