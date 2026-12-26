@@ -37,6 +37,7 @@ def lab_header(data, candidate):
         const u32* buf=channel==0?ColorBuffer:(channel==1?AttrBuffer:DepthBuffer);
         return buf+FirstPixelOffset+line*ScanlineWidth+layer*BufferSize;
     }
+    void LabInitStencil() { for(auto& byte: StencilBuffer) byte=0; }
     uint64_t LabWakeCount() { return WAKE_IMPL; }
     uint64_t LabWorkerCpuNs() const { return lab_worker_cpu_ns; }
     uint64_t lab_worker_cpu_ns=0;

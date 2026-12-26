@@ -238,6 +238,9 @@ std::string run_renderer_lab(unsigned trials) {
         auto base=std::make_unique<ReferenceSoftRenderer>();
         auto opt=std::make_unique<SoftRenderer>();
         base->Reset(a.gpu);opt->Reset(b.gpu);
+        // Synthetic shadow polygons can have nonmatching coverage. Give
+        // both fixtures deterministic initial host-only stencil scratch.
+        base->LabInitStencil();opt->LabInitStencil();
         a.set(scenes[0],0);b.set(scenes[0],0);
         if(threaded) {
             base->SetThreaded(true,a.gpu);opt->SetThreaded(true,b.gpu);
