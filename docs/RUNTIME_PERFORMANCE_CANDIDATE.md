@@ -3,7 +3,7 @@
 This is an experimental, general-purpose runtime change, based on the
 0.2.6 development snapshot. It does not change guest game code, assets,
 save-state serialization, input handling, or the default audio mode. No
-Android package or release has been produced.
+title APK or release has been produced.
 
 ## What changed
 
@@ -64,8 +64,8 @@ actual archived generic runtime at the candidate commit, applied all three
 source edits, confirmed idempotence and passed the generic renderer and SDL2
 frontend syntax checks. The standalone headers and baseline audio tests
 are from the 0.2.6 snapshot. The patch is not intended to be forced past
-anchor failures. A full Android build, graphics pixel parity and device FPS
-test are still pending.
+anchor failures. A full title build and device FPS test remain pending; the standalone
+actual renderer parity and Android lab build are now verified below.
 
 ## Device acceptance plan
 
@@ -86,3 +86,28 @@ The dedicated GitHub workflow on the candidate branch runs the standalone
 synthetic tests, extracts only the generic vendor archive, validates the
 source integration, and syntax-checks the generic renderer and mobile
 frontend. It does not build or execute title code or package an APK.
+
+## Phase 2: actual renderer parity and Android diagnostic
+
+GitHub Actions run 51982918591 compiled both baseline and candidate generic
+software renderers from the exact archived framework and compared 1,216
+synthetic frames (66,846,720 pixel positions, 133,693,440 color/attribute
+words; digest d63ee1b9faf54127) with zero mismatches. Inline and threaded
+paths, cached frames and immediate post-heavy empty frames passed.
+The previous exact-source run 51982623594 also passed with the same digest.
+The local earlier-reference harness passed ASan/UBSan with leak detection
+disabled (LeakSanitizer was incompatible with the sandbox).
+
+The actual ARM64 native lab compiled, Java UI packaged, APK v3 signature
+and ZIP alignment verified, and native LOAD segments have 16 KiB alignment.
+The diagnostic APK was uploaded to Actions artifact 17925159916:
+https://github.com/finalfade1/battles-of-prince-of-persia-android/actions/runs/51982918591
+SHA256 of APK: 2dfe3c09b4f81205a1a80306035b9b457db82266f08697db580db4da18098d11.
+The standalone app has a separate application ID, no title content or game
+save access, and is signed with a disposable test key.
+
+See tools/renderer_lab/README.md for reproduction and device protocol.
+The renderer lab's generic test bridge bypasses guest CPU, VRAM coherence,
+2D composition, SPU, frontend presentation and real audio queue behavior;
+do not infer title FPS or on-device recovery from its timing alone. Android
+device execution and full-runtime end-to-end profiling are still pending.
