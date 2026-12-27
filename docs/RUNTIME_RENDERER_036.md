@@ -96,3 +96,11 @@ existing 027–030 candidate scripts and the melonDS renderer integration.
 The underlying melonDS renderer is GPL-3.0-or-later; retain upstream notices
 and the corresponding source obligations. The 033 lab's GPL-3.0 license is
 included in `tools/renderer036/LICENSE-GPL-3.0.txt`.
+
+## Comprehensive lineage follow-up
+
+See [the 036 audit](RUNTIME_AUDIT_036.md) for the preserved frontend/save
+fixes, independent experiments, system-trace interpretation and direct
+pristine-026-versus-exact-integrated-030 parity test. Ordinary baseline
+builds do not automatically apply the opt-in integration; run the
+integrator and its strict verification explicitly on the generic runner.
