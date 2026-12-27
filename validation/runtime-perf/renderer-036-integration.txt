@@ -1,0 +1,56 @@
+PASS: 026 → exact 030, dry-run, verification, idempotency, unrelated files unchanged
+PASS: 027 → exact 030, dry-run, verification, idempotency, unrelated files unchanged
+PASS: 028 → exact 030, dry-run, verification, idempotency, unrelated files unchanged
+PASS: 029 → exact 030, dry-run, verification, idempotency, unrelated files unchanged
+PASS: 030 → exact 030, dry-run, verification, idempotency, unrelated files unchanged
+PASS: foreign-source refused/rolled back, original bytes unchanged
+PASS: mixed-stage refused/rolled back, original bytes unchanged
+PASS: foreign-header refused/rolled back, original bytes unchanged
+PASS: rollback refused/rolled back, original bytes unchanged
+PASS: symlink refused/rolled back, original bytes unchanged
+{
+  "input_renderer": "026",
+  "output_renderer": "030",
+  "planned_changed_files": [
+    "GPU3D_Soft.cpp",
+    "GPU3D_Soft.h",
+    "NdsScanlineSchedule.h",
+    "NdsScanlineFence.h"
+  ],
+  "files_written": [
+    "GPU3D_Soft.cpp",
+    "GPU3D_Soft.h",
+    "NdsScanlineSchedule.h",
+    "NdsScanlineFence.h"
+  ],
+  "mode": "apply",
+  "renderer_sha256": "9f44a11c7aa04c706d2f46b1ea189a0d818efb378c333ed875bb8c0b26584e21",
+  "header_sha256": "bc5e329c1ded7fffccb73fed09454a318a7719c844a282114ab8b5af110f39e5",
+  "audio_frontend_save_files_accessed": false,
+  "031_included": false
+}
+{
+  "input_renderer": "030",
+  "output_renderer": "030",
+  "planned_changed_files": [],
+  "files_written": [],
+  "mode": "check",
+  "renderer_sha256": "9f44a11c7aa04c706d2f46b1ea189a0d818efb378c333ed875bb8c0b26584e21",
+  "header_sha256": "bc5e329c1ded7fffccb73fed09454a318a7719c844a282114ab8b5af110f39e5",
+  "audio_frontend_save_files_accessed": false,
+  "031_included": false
+}
+PASS: production-shaped generic renderer syntax (host g++ C++17, no lab macros)
+PASS: archived generic frontend source byte-identical before and after
+
+Recovered 033 existing regression suite (host run; not physical device timing):
+PASS: burst-sequence renderer color + attribute + depth (both layers) parity
+frame_pairs=840 buffer_words_compared=247726080 digest=8903e3508e85ee47
+PASS: scanline fence 96 generations, 3072 concurrent/repeated/out-of-order requests, no-consumer wake count=0
+PASS: sample conservation, bounded skips, callback and forced-stall recovery checks
+027 control / 030 cumulative renderer (031 excluded). Identical measured 030 trace replayed under four synthetic policies.
+Model only: 547 samples/frame @32728Hz; measured-trace replay 1024-frame pulls, fixed +5ms core, +15ms first 30 post-burst frames in extra-CPU scenario, 1.8ms draw. 1ms pacing polls. No device audio or gameplay. Candidate cadence permits one callback of high-water slack and sleeps only at/above steady reserve; display changes bounded skipping. Stress matrix = 128 scenarios per policy (four core severities, two recovery loads, four quantum sizes 1024-8192, two presentation costs, two jitter settings). Missing = simulated audio samples per channel; paused = model time playback held. Settle is six playback-active, unskipped headroom frames, not actual frame cadence.
+matrix | quantum=all | 027-policy cases=128 total_missing=280315 total_underruns=312 post_missing=10677 post_underruns=20 post_pause_ms=17540.800 post_skips=1341 fast_skips=573 post_late=2957 mean_steady_p95_ms=63.344 mean_settle_ms=527.320 unsettled=0 cases_more_missing=0 cases_more_post_missing=0 cases_more_post_pause=0 cases_more_post_skips=0
+matrix | quantum=all | cadence-only cases=128 total_missing=300439 total_underruns=303 post_missing=9389 post_underruns=15 post_pause_ms=18833.800 post_skips=1221 fast_skips=490 post_late=1939 mean_steady_p95_ms=16.964 mean_settle_ms=509.781 unsettled=0 cases_more_missing=56 cases_more_post_missing=9 cases_more_post_pause=60 cases_more_post_skips=42
+matrix | quantum=all | display-only cases=128 total_missing=296469 total_underruns=322 post_missing=9075 post_underruns=20 post_pause_ms=19893.300 post_skips=848 fast_skips=249 post_late=2954 mean_steady_p95_ms=63.344 mean_settle_ms=502.309 unsettled=0 cases_more_missing=31 cases_more_post_missing=9 cases_more_post_pause=47 cases_more_post_skips=2
+matrix | quantum=all | cadence+display cases=128 total_missing=304102 total_underruns=307 post_missing=8038 post_underruns=19 post_pause_ms=20173.900 post_skips=728 fast_skips=156 post_late=1940 mean_steady_p95_ms=16.964 mean_settle_ms=491.599 unsettled=0 cases_more_missing=51 cases_more_post_missing=7 cases_more_post_pause=70 cases_more_post_skips=9
