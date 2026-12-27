@@ -1,0 +1,43 @@
+name: Generic NDS renderer 036 bridge compatibility
+on:
+  push:
+    branches: [perf/runtime-036-renderer-integration]
+    paths:
+      - '.github/workflows/nds-renderer-036-bridge.yml'
+      - 'tools/test_nds_renderer_036_bridge.py'
+      - 'tools/apply_nds_renderer_036.py'
+      - 'tools/renderer036/**'
+      - 'native/NdsScanline*.h'
+      - 'sources/vendor.tar.xz'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bridge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # No title banks, ROMs, firmware, APKs, signing keys or title sources
+      # are needed for this generic validation.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /sources/vendor.tar.xz
+            /native/NdsScanlineSchedule.h
+            /native/NdsScanlineFence.h
+            /tools/apply_nds_renderer_036.py
+            /tools/test_nds_renderer_036_bridge.py
+            /tools/renderer036/
+      - name: Compile generic production video bridge and verify cross-version restoration
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          python3 tools/test_nds_renderer_036_bridge.py --archive sources/vendor.tar.xz 2>&1 | tee reports/BRIDGE_COMPATIBILITY.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NDS-Renderer-036-Bridge-Report
+          path: reports/BRIDGE_COMPATIBILITY.txt
+          if-no-files-found: error

@@ -1,0 +1,55 @@
+Compiling exact generic bridge 026 (g++ (Debian 14.2.0-19) 14.2.0)
+tests/video_savestate_test_stubs.cpp:5:31: warning: ‘g_runtime_cycles’ initialized and declared ‘extern’
+    5 | extern "C" unsigned long long g_runtime_cycles = 0;
+      |                               ^~~~~~~~~~~~~~~~
+PASS: 026 upstream video/save-state test
+Compiling exact generic bridge 036 (g++ (Debian 14.2.0-19) 14.2.0)
+tests/video_savestate_test_stubs.cpp:5:31: warning: ‘g_runtime_cycles’ initialized and declared ‘extern’
+    5 | extern "C" unsigned long long g_runtime_cycles = 0;
+      |                               ^~~~~~~~~~~~~~~~
+PASS: 036 upstream video/save-state test
+PASS: 026-to-026, threaded restore reproduces exact saved device bytes and raster
+PASS: 026-to-036, threaded restore reproduces exact saved device bytes and raster
+PASS: 036-to-026, threaded restore reproduces exact saved device bytes and raster
+PASS: 036-to-036, threaded restore reproduces exact saved device bytes and raster
+PASS: independent captures identical except documented raw FIFO padding, differing bytes: [2133]
+{
+  "scope": "generic host video bridge; no title or device execution",
+  "archive_sha256": "fbf7add62fe37bc5041be3a0d8559f7db21a30fac099916b2c7695b98252e2ca",
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "generic_archive_files": 42,
+  "changed_paths": [
+    "vendor/ndsrecomp/runner/vendor/melonds/GPU3D_Soft.cpp",
+    "vendor/ndsrecomp/runner/vendor/melonds/GPU3D_Soft.h",
+    "vendor/ndsrecomp/runner/vendor/melonds/NdsScanlineFence.h",
+    "vendor/ndsrecomp/runner/vendor/melonds/NdsScanlineSchedule.h"
+  ],
+  "candidate_renderer_sha256": "9f44a11c7aa04c706d2f46b1ea189a0d818efb378c333ed875bb8c0b26584e21",
+  "candidate_header_sha256": "bc5e329c1ded7fffccb73fed09454a318a7719c844a282114ab8b5af110f39e5",
+  "upstream_tests_passed": [
+    "026",
+    "036"
+  ],
+  "cross_and_self_restore_passed": [
+    "026-to-026",
+    "026-to-036",
+    "036-to-026",
+    "036-to-036"
+  ],
+  "synthetic_polygons": 96,
+  "raster_words_compared_per_capture": 98304,
+  "save_bytes_including_timestamp": 1589272,
+  "independent_save_sha256": {
+    "026": "aa5590ae0e4b8d261b8e021323fa03593734e6ad9396e9cda8d12ae308575031",
+    "036": "96e8d4c5fd01a8f9d3cb39ced644de590aff74afeca1aa57bf52476e9083237b"
+  },
+  "independent_state_padding_diff_offsets": [
+    2133
+  ],
+  "pixels_sha256": "edd1a41301ebc2120923ee3c61bed7735dc88e9a2a4ecd349e57268b09cd3234",
+  "host_executable_sha256": {
+    "026": "d5829c1ab31c241e83ac38a8a2acb955aeab6e143b939364dba8fe50aaeef051",
+    "036": "c2c2cd9adfb0613a8de7514af77e0aee19df1e585b9394f19dfcbd6086838a9c"
+  },
+  "production_build_or_install_verified": false
+}

@@ -104,3 +104,12 @@ fixes, independent experiments, system-trace interpretation and direct
 pristine-026-versus-exact-integrated-030 parity test. Ordinary baseline
 builds do not automatically apply the opt-in integration; run the
 integrator and its strict verification explicitly on the generic runner.
+
+## Production generic video bridge gate
+
+The [bridge compatibility gate](RUNTIME_BRIDGE_036.md) compiles the actual
+generic software video pipeline for pristine 026 and exact 036 separately,
+runs upstream video-state checks and validates bidirectional graphics-device
+checkpoint restoration and scanline readback. It is a host integration
+check, not a new Android diagnostic or game package. The gate is automated
+on this branch by the generic bridge workflow.
