@@ -1,0 +1,60 @@
+name: NDS Runtime Lab 038 APK
+on:
+  push:
+    branches:
+      - perf/runtime-038-workload-sweep
+    paths:
+      - '.github/workflows/nds-runtime-lab-038.yml'
+      - 'tools/nds038-lab/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sweep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /sources/vendor.tar.xz
+            /tools/runtime037-audio.patch
+            /tools/nds038-lab/
+      - uses: actions/download-artifact@v4
+        with:
+          name: NDS-Generic-Runtime-037-Android-ARM64
+          run-id: 52368296210
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/runtime037
+      - name: Reuse exact Android runtime and verify original guest sweep
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ndk="$ANDROID_HOME/ndk/27.1.12297006"
+          if [[ ! -d "$ndk" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"
+          fi
+          (cd "$RUNNER_TEMP/runtime037" && sha256sum -c SHA256SUMS.txt >/dev/null)
+          echo "352df2495f18a9a806b68cef369a7993de6dd5fae7461f342ac677dd2dfa8d3f  $RUNNER_TEMP/runtime037/arm64-v8a/libnds_generic037.so" | sha256sum -c
+          echo "e4d925087432cf6d39de146a7244f36252ed07ac04be80ded6c342be10aaa395  $RUNNER_TEMP/runtime037/arm64-v8a/libSDL2.so" | sha256sum -c
+          python3 tools/nds038-lab/guest/make_fixture.py --ndk "$ndk" --out "$RUNNER_TEMP/fixture038"
+          python3 tools/nds038-lab/host_fixture_gate.py --runtime "$RUNNER_TEMP/runtime037" --fixture "$RUNNER_TEMP/fixture038/nds038-sweep.nds" --out "$RUNNER_TEMP/host-sweep-report.json" --work "$RUNNER_TEMP/host-sweep"
+      - name: Build separate signed Android workload APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ndk="$ANDROID_HOME/ndk/27.1.12297006"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          python3 tools/nds038-lab/build_apk.py --runtime "$RUNNER_TEMP/runtime037" --archive sources/vendor.tar.xz --ndk "$ndk" --sdk "$ANDROID_HOME" --out "$RUNNER_TEMP/nds038-lab" --fixture "$RUNNER_TEMP/fixture038/nds038-sweep.nds" --host-report "$RUNNER_TEMP/host-sweep-report.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NDS-Runtime-Lab-038-APK
+          path: ${{ runner.temp }}/nds038-lab/
+          if-no-files-found: error
