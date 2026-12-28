@@ -47,3 +47,4 @@ jobs:
           name: NDS-Generic-Runtime-036-Android-ARM64
           path: ${{ runner.temp }}/nds-generic-runtime-036/
           if-no-files-found: error
+          include-hidden-files: true
