@@ -1,0 +1,125 @@
+name: NDS Runtime Lab 037 APK
+on:
+  push:
+    branches:
+      - perf/runtime-037-audio-pacing
+    paths:
+      - '.github/workflows/nds-runtime-lab-037.yml'
+      - 'tools/runtime037-audio*'
+      - 'tools/build_nds_generic_runtime_037.py'
+      - 'tools/nds037-lab/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /sources/vendor.tar.xz
+            /native/NdsScanlineSchedule.h
+            /native/NdsScanlineFence.h
+            /tools/apply_nds_renderer_036.py
+            /tools/renderer036/
+            /tools/build_nds_generic_runtime_037.py
+            /tools/runtime037-audio*
+      - name: Build and verify generic 037 ARM64 native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ndk="$ANDROID_HOME/ndk/27.1.12297006"
+          if [[ ! -d "$ndk" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"
+          fi
+          python3 tools/build_nds_generic_runtime_037.py --archive sources/vendor.tar.xz --ndk "$ndk" --out "$RUNNER_TEMP/runtime037" --jobs 4
+          (cd "$RUNNER_TEMP/runtime037" && sha256sum -c SHA256SUMS.txt >/dev/null)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NDS-Generic-Runtime-037-Android-ARM64
+          path: ${{ runner.temp }}/runtime037/
+          if-no-files-found: error
+          include-hidden-files: true
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /sources/vendor.tar.xz
+            /native/NdsScanlineSchedule.h
+            /native/NdsScanlineFence.h
+            /tools/apply_nds_renderer_036.py
+            /tools/renderer036/
+            /tools/build_nds_generic_runtime_037.py
+            /tools/runtime037-audio*
+            /tools/nds037-lab/host_fixture_gate.py
+            /tools/nds036-lab/guest/
+      - name: Original fixture and changed-source state smoke gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ndk="$ANDROID_HOME/ndk/27.1.12297006"
+          if [[ ! -d "$ndk" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"
+          fi
+          python3 tools/build_nds_generic_runtime_037.py --archive sources/vendor.tar.xz --out "$RUNNER_TEMP/staged037" --prepare-only
+          python3 tools/nds036-lab/guest/make_fixture.py --ndk "$ndk" --out "$RUNNER_TEMP/fixture036"
+          echo "3300cdc8d473002ac34206285866d231c77db2df646efd9822349dcb1577a323  $RUNNER_TEMP/fixture036/nds036-fixture.nds" | sha256sum -c
+          mkdir "$RUNNER_TEMP/host-evidence"
+          python3 tools/nds037-lab/host_fixture_gate.py --runtime "$RUNNER_TEMP/staged037" --fixture "$RUNNER_TEMP/fixture036/nds036-fixture.nds" --out "$RUNNER_TEMP/host-evidence/HOST-FIXTURE-REPORT.json" --work "$RUNNER_TEMP/host-fixture"
+          cp "$RUNNER_TEMP/fixture036/nds036-fixture.nds" "$RUNNER_TEMP/host-evidence/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NDS-Runtime-037-Host-Gate
+          path: ${{ runner.temp }}/host-evidence/
+          if-no-files-found: error
+  package:
+    runs-on: ubuntu-24.04
+    needs: [host, native]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /sources/vendor.tar.xz
+            /tools/runtime037-audio*
+            /tools/nds037-lab/
+      - uses: actions/download-artifact@v4
+        with:
+          name: NDS-Generic-Runtime-037-Android-ARM64
+          path: ${{ runner.temp }}/runtime037
+      - uses: actions/download-artifact@v4
+        with:
+          name: NDS-Runtime-037-Host-Gate
+          path: ${{ runner.temp }}/host-evidence
+      - name: Assemble and verify separate signed Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ndk="$ANDROID_HOME/ndk/27.1.12297006"
+          if [[ ! -d "$ndk" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"
+          fi
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          (cd "$RUNNER_TEMP/runtime037" && sha256sum -c SHA256SUMS.txt >/dev/null)
+          python3 tools/nds037-lab/build_apk.py --runtime "$RUNNER_TEMP/runtime037" --archive sources/vendor.tar.xz --ndk "$ndk" --sdk "$ANDROID_HOME" --out "$RUNNER_TEMP/nds037-lab" --fixture "$RUNNER_TEMP/host-evidence/nds036-fixture.nds" --host-report "$RUNNER_TEMP/host-evidence/HOST-FIXTURE-REPORT.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NDS-Runtime-Lab-037-APK
+          path: ${{ runner.temp }}/nds037-lab/
+          if-no-files-found: error

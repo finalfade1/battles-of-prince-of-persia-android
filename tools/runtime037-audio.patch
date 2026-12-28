@@ -1,0 +1,252 @@
+--- a/src/frontend.cpp
++++ b/src/frontend.cpp
+@@ -675,17 +675,18 @@
+ constexpr uint64_t kSystemCyclesPerFrame = 2130ull * 263ull;
+ constexpr int kAudioFrequency = 33513982 / 1024;
+ constexpr uint32_t kAudioQueueFrames = 2048;
+-// Playback starts only once kAudioStartFrames (~1.5 s) are queued. The cold
+-// boot's frames ~5-131 emulate below real time with a measured cumulative
+-// production deficit of up to ~1.15 s; prebuffering more than that rides the
+-// whole window out with zero gaps — the stream stays bit-exact, only the
+-// initial latency is higher. The bounded drain (see drain_audio) then glides
+-// the queue back down to the ~63 ms steady-state target over a couple of
+-// seconds without ever freezing video, well before the Health & Safety
+-// screen needs interactive input.
+-constexpr uint32_t kAudioStartFrames = 57344;
++// 037 independent direct-boot lab: start at the same callback-sized
++// reserve used in steady state, not the historical firmware prebuffer.
++constexpr uint32_t kAudioStartFrames = kAudioQueueFrames;
+ constexpr uint32_t kAudioFrameBytes = 2u * sizeof(int16_t);
+ constexpr uint32_t kAudioCapacityFrames = 65536;
++
++// Two observed device callback quanta, bounded to leave producer headroom.
++uint32_t generic037_reserve(uint32_t quantum) {
++    return std::min(kAudioCapacityFrames / 2,
++                    std::max(kAudioQueueFrames,
++                             std::min(quantum, kAudioCapacityFrames / 4) * 2));
++}
+ 
+ struct AudioQueue {
+ #if !defined(NDS_HAVE_SDL3)
+@@ -2709,7 +2710,13 @@
+     const uint64_t relative_mouse_selftest_start_vblank =
+         environment_u64("NDS_FRONTEND_SELFTEST_RELATIVE_MOUSE_VBLANK");
+     bool audio_started = false;
+-    uint32_t audio_start_threshold = kAudioStartFrames;
++    auto audio_reserve = [&]() {
++        return generic037_reserve(audio_queue.callback_frames.load(
++            std::memory_order_relaxed));
++    };
++    uint32_t audio_start_threshold = audio_reserve();
++    uint64_t audio_pause_begin = SDL_GetPerformanceCounter();
++    const char* audio_resume_reason = "startup";
+     bool audio_queue_error = false;
+     uint64_t audio_presentation_epoch = nds_spu_presentation_epoch();
+     bool turbo_pressed = false;
+@@ -2758,7 +2765,7 @@
+         if (!was_open && runtime_menu_open())
+             clear_gameplay_input_for_runtime_menu();
+     };
+-    uint32_t audio_pace_floor = kAudioQueueFrames;
++    uint32_t audio_pace_floor = audio_start_threshold;
+ #if defined(NDS_MOBILE_FRONTEND)
+     BpopMobileAudioPolicy mobile_audio(kAudioFrequency, kAudioCapacityFrames);
+     mobile_audio.set_quantum(audio_queue.callback_frames.load(std::memory_order_relaxed));
+@@ -2911,7 +2918,9 @@
+             clear_audio_queue(audio, audio_queue);
+             audio_queue.started.store(false, std::memory_order_relaxed);
+             audio_started = false;
+-            audio_start_threshold = kAudioQueueFrames;
++            audio_start_threshold = audio_reserve();
++            audio_pause_begin = SDL_GetPerformanceCounter();
++            audio_resume_reason = "external_epoch";
+ #if defined(NDS_MOBILE_FRONTEND)
+             if (bpop_mobile_active()) audio_start_threshold = mobile_audio.restart_frames();
+ #endif
+@@ -3179,12 +3188,54 @@
+                     function_key, sdl_event_shift(event), false,
+                     &state_command);
+                 if (state_shortcut) {
++                    // Stop consumption before a synchronous state operation.
++                    // The SDL device lock joins any callback already in flight.
++                    // No queued samples are discarded on a save or failed load.
++                    const uint64_t state_begin = SDL_GetPerformanceCounter();
++                    const uint64_t state_underruns_before =
++                        audio_queue.underruns.load(std::memory_order_relaxed);
++                    const bool state_was_playing = audio_started;
++                    if (audio) {
++                        pause_audio(audio, true);
++#if !defined(NDS_HAVE_SDL3)
++                        SDL_LockAudioDevice(audio);
++                        SDL_UnlockAudioDevice(audio);
++#endif
++                        audio_queue.started.store(false, std::memory_order_relaxed);
++                        audio_started = false;
++                    }
++                    const uint32_t state_queue_before = audio_queue_count(audio, audio_queue);
+                     const NdsSavestateSlotResult result =
+                         nds_savestate_slot_execute(
+                             options.savestate_directory,
+                             {options.savestate_build_id,
+                              options.savestate_rom_sha1},
+                             state_command);
++                    // Handle the audio epoch on this frame, not one frame later.
++                    const uint64_t restored_epoch = nds_spu_presentation_epoch();
++                    const bool abandoned_audio = restored_epoch != audio_presentation_epoch;
++                    if (abandoned_audio) {
++                        clear_audio_queue(audio, audio_queue);
++                        audio_presentation_epoch = restored_epoch;
++                    }
++                    audio_start_threshold = audio_reserve();
++                    audio_pace_floor = audio_start_threshold;
++                    audio_pause_begin = state_begin;
++                    audio_resume_reason = abandoned_audio ? "load" :
++                        state_command.action == NdsSavestateSlotAction::Save
++                            ? "save" : "failed_load";
++                    std::fprintf(stderr,
++                        "[audio037] state action=%s ok=%u was_playing=%u "
++                        "operation_ms=%.3f queue_before=%u queue_after=%u "
++                        "epoch_changed=%u underruns_before=%llu underruns_after=%llu\n",
++                        state_command.action == NdsSavestateSlotAction::Save ? "save" : "load",
++                        result.success ? 1u : 0u, state_was_playing ? 1u : 0u,
++                        (SDL_GetPerformanceCounter() - state_begin) * 1000.0 / frequency,
++                        state_queue_before, audio_queue_count(audio, audio_queue),
++                        abandoned_audio ? 1u : 0u,
++                        static_cast<unsigned long long>(state_underruns_before),
++                        static_cast<unsigned long long>(audio_queue.underruns.load(
++                            std::memory_order_relaxed)));
+                     savestate_notice = result.message;
+                     savestate_notice_until = SDL_GetPerformanceCounter() +
+                         frequency * 4u;
+@@ -3902,6 +3953,12 @@
+         }
+ 
+         bool skip_mobile_present = false;
++#if !defined(NDS_MOBILE_FRONTEND)
++        // Refill immediately after emulation, ahead of potentially blocking
++        // presentation. Pace only once, after the present.
++        if (audio && !turbo_active)
++            drain_audio(audio, audio_queue, false, audio_pace_floor, audio_queue_error);
++#endif
+ #if defined(NDS_MOBILE_FRONTEND)
+         if (bpop_mobile_active()) {
+             bpop_mobile_frame_done();
+@@ -4032,7 +4089,7 @@
+         // desktop 63 ms / Android device-aware target, shedding the startup latency over a couple of
+         // seconds without ever forcing the queue down during a slow stretch.
+         constexpr uint32_t kGlideStepFrames = 300;
+-        uint32_t steady_audio_frames = kAudioQueueFrames;
++        uint32_t steady_audio_frames = audio_reserve();
+ #if defined(NDS_MOBILE_FRONTEND)
+         if (bpop_mobile_active()) steady_audio_frames = mobile_audio.steady_frames();
+ #endif
+@@ -4059,8 +4116,15 @@
+             audio_queue.started.store(true, std::memory_order_relaxed);
+             pause_audio(audio, false);
+             audio_started = true;
+-            audio_min_queue = queued;
++            audio_min_queue = std::min(audio_min_queue, queued);
+             audio_pace_floor = audio_start_threshold;
++            std::fprintf(stderr,
++                "[audio037] resume reason=%s pause_ms=%.3f queued=%u target=%u "
++                "underruns=%llu\n", audio_resume_reason,
++                (SDL_GetPerformanceCounter() - audio_pause_begin) * 1000.0 / frequency,
++                queued, audio_start_threshold,
++                static_cast<unsigned long long>(audio_queue.underruns.load(
++                    std::memory_order_relaxed)));
+ #if defined(NDS_MOBILE_FRONTEND)
+             if (bpop_mobile_active()) mobile_audio_recovering = false;
+ #endif
+@@ -4241,15 +4305,22 @@
+     nds_set_key_mask(0x0FFFu);
+     g_live_stats.active = 0;
+     g_input_debug.active = 0;
+-    nds_diagnostics_stop_performance_log();
+     const double soak_seconds = static_cast<double>(
+         SDL_GetPerformanceCounter() - soak_start) /
+         static_cast<double>(frequency);
+     const uint64_t top_hash = framebuffer_rgb_fnv(0);
+     const uint64_t bottom_hash = framebuffer_rgb_fnv(1);
+-    if (audio) pause_audio(audio, true);
++    if (audio) {
++        pause_audio(audio, true);
++#if !defined(NDS_HAVE_SDL3)
++        SDL_LockAudioDevice(audio);
++        SDL_UnlockAudioDevice(audio);
++#endif
++    }
+     const uint64_t audio_underruns =
+         audio_queue.underruns.load(std::memory_order_relaxed);
++    nds_diagnostics_finish_audio_037(audio_underruns);
++    nds_diagnostics_stop_performance_log();
+     // close_audio() clears the handle (SDL2 zeroes the device id, SDL3 nulls
+     // the stream), so whether a device was ever opened has to be latched
+     // BEFORE the close. The audio_failed verdict below reads this, not
+--- a/src/diagnostics.cpp
++++ b/src/diagnostics.cpp
+@@ -45,6 +45,8 @@
+ uint32_t g_rom_revision = 0;
+ uint64_t g_rom_size = 0;
+ NdsFrontendLiveStats g_prev_frontend{};
++// Monotonic host callback accounting is independent of restored guest epochs.
++uint64_t g_audio_reported_037 = 0;
+ Tier3Stats g_prev_tier3{};
+ NdsDispatchStats g_prev_dispatch[2]{};
+ NdsDispatchTiming g_prev_timing[2]{};
+@@ -717,6 +719,7 @@
+     snapshot_pc_baselines();
+     g_last_ticks = 0;
+     g_prev_frontend = {};
++    g_audio_reported_037 = 0;
+     g_prev_tier3 = tier3_stats();
+     g_prev_dispatch[0] = g_nds_dispatch_stats[0];
+     g_prev_dispatch[1] = g_nds_dispatch_stats[1];
+@@ -820,7 +823,7 @@
+                      frame_delta, stats.freq),
+         per_frame_ms(sub_u64(stats.drain_ticks, before.drain_ticks),
+                      frame_delta, stats.freq),
+-        (unsigned long long)sub_u64(stats.underruns, before.underruns),
++        (unsigned long long)sub_u64(stats.underruns, g_audio_reported_037),
+         stats.perf_governor_stage,
+         stats.perf_governor_over_frames,
+         stats.perf_governor_under_frames,
+@@ -993,6 +996,7 @@
+     std::fprintf(g_perf, "}\n");
+     std::fflush(g_perf);
+ 
++    g_audio_reported_037 = stats.underruns;
+     g_last_ticks = stats.now_ticks;
+     g_prev_frontend = stats;
+     g_prev_tier3 = tier3;
+@@ -1123,6 +1127,20 @@
+     std::fflush(g_perf);
+     if (ok)
+         std::fprintf(stderr, "[diagnostics] wrote %s\n", path.c_str());
++}
++
++void nds_diagnostics_finish_audio_037(uint64_t total) {
++    if (!g_perf) return;
++    std::fprintf(g_perf,
++        "{\"kind\":\"audio_final\",\"ts_ms\":%llu,"
++        "\"underruns_delta\":%llu,\"underruns_total\":%llu,"
++        "\"counter_monotonic\":%s}\n",
++        (unsigned long long)unix_ms_now(),
++        (unsigned long long)sub_u64(total, g_audio_reported_037),
++        (unsigned long long)total,
++        total >= g_audio_reported_037 ? "true" : "false");
++    g_audio_reported_037 = total;
++    std::fflush(g_perf);
+ }
+ 
+ void nds_diagnostics_stop_performance_log() {
+--- a/src/diagnostics.h
++++ b/src/diagnostics.h
+@@ -53,6 +53,8 @@
+ // carrying the sampler status and an inline top-40. Called automatically when
+ // the performance log closes.
+ void nds_diagnostics_write_hostprof_bundle();
++// Reconcile the final partial reporting interval after pausing device audio.
++void nds_diagnostics_finish_audio_037(uint64_t total);
+ void nds_diagnostics_stop_performance_log();
+ // Drop interval baselines after a historical load. The next sample primes a
+ // fresh epoch instead of subtracting counters from the pre-load timeline.

@@ -1,0 +1,14 @@
+{
+  "frontend.cpp": {
+    "before": "a2a69b649a892993720de6702a9b4bf0398f3e6d3ed576c4c2ec46f177b46cc3",
+    "after": "f297371db3667a5277a7ed8bf4b9295494048cf8af93b683c8657b4cfa31464f"
+  },
+  "diagnostics.cpp": {
+    "before": "cd7712ff033cbb16764c26a7307376cd81673e1b0f76a126e9af0729f86fd46a",
+    "after": "17a99c1ffd550adde08cdfa04af4e6ffb17600aee4ab27534be59dee4c906f2b"
+  },
+  "diagnostics.h": {
+    "before": "b57526892267ac4fb84a3e7c3df9421a4f843ac1ef2b75519ce367d0ddfc10fd",
+    "after": "2ea29ba47095025d015bf020699cf6679746c47cedbbdb3c4831f806416d2573"
+  }
+}
