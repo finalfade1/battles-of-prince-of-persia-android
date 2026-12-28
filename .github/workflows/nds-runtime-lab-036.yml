@@ -1,0 +1,61 @@
+name: NDS Runtime Lab 036 APK
+on:
+  push:
+    branches:
+      - perf/runtime-036-renderer-integration
+    paths:
+      - '.github/workflows/nds-runtime-lab-036.yml'
+      - 'tools/nds036-lab/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /sources/vendor.tar.xz
+            /tools/nds036-lab/
+      - uses: actions/download-artifact@v4
+        with:
+          name: NDS-Generic-Runtime-036-Android-ARM64
+          run-id: 52221366439
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/runtime036
+      - name: Validate exact previous artifact and build original guest
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ndk="$ANDROID_HOME/ndk/27.1.12297006"
+          if [[ ! -d "$ndk" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"
+          fi
+          (cd "$RUNNER_TEMP/runtime036" && sha256sum -c SHA256SUMS.txt >/dev/null)
+          python3 tools/nds036-lab/guest/make_fixture.py --ndk "$ndk" --out "$RUNNER_TEMP/fixture036"
+      - name: Validate synthetic guest on host runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/nds036-lab/host_fixture_gate.py --runtime "$RUNNER_TEMP/runtime036" --fixture "$RUNNER_TEMP/fixture036/nds036-fixture.nds" --out "$RUNNER_TEMP/host-fixture-report.json" --work "$RUNNER_TEMP/host-fixture"
+      - name: Assemble and verify separate Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ndk="$ANDROID_HOME/ndk/27.1.12297006"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          python3 tools/nds036-lab/build_apk.py --runtime "$RUNNER_TEMP/runtime036" --archive sources/vendor.tar.xz --ndk "$ndk" --sdk "$ANDROID_HOME" --out "$RUNNER_TEMP/nds036-lab" --fixture "$RUNNER_TEMP/fixture036/nds036-fixture.nds" --host-report "$RUNNER_TEMP/host-fixture-report.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NDS-Runtime-Lab-036-APK
+          path: ${{ runner.temp }}/nds036-lab/
+          if-no-files-found: error
