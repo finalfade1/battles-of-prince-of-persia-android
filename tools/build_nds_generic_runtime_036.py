@@ -131,7 +131,7 @@ def allowed(name):
         return False
     return r.startswith(("cmake/","runner/src/","runner/vendor/melonds/",
                          "recompiler/armv4t/","recompiler/support/",
-                         "recompiler/third_party/toml.hpp","external/arm-recomp-core/",
+                         "recompiler/third_party/toml.hpp","recompiler/src/codegen_identity.h","external/arm-recomp-core/",
                          "vendor/freebios/","third_party/freebios/"))
 def extract(archive,source):
     if sha(archive)!=ARCHIVE_SHA:raise ValueError("Unknown archive revision")
@@ -233,7 +233,7 @@ def build(ndk,out,source,runner,inventory_expected,result,jobs):
                 raise RuntimeError(f"Unexpected generated source {f.name}")
             if f.name in ("hle_mkds.cpp","hle_mph_math.cpp","android_entry.cpp","mobile_frontend.cpp"):
                 raise RuntimeError(f"Unexpected title/mobile source {f.name}")
-        call(["cmake","--build",work/"runner","--target","nds_runner","-j",jobs])
+        call(["cmake","--build",work/"runner","--target","nds_runner","-j",jobs,"--","-k","0"])
         runtime=work/"runner/libnds_generic036.so"
         SDL=install/"lib/libSDL2.so"
         if not SDL.is_file():
