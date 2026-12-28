@@ -212,7 +212,7 @@ def build(ndk,out,source,runner,inventory_expected,result,jobs):
               "-DSDL_SHARED=ON","-DSDL_STATIC=OFF","-DSDL_TEST=OFF","-DSDL_TESTS=OFF",
               "-DCMAKE_INSTALL_PREFIX="+str(install)])
         call(["cmake","--build",work/"sdl","--target","install","-j",jobs])
-        cfgs=list(install.rglob("sdl2-config.cmake"))
+        cfgs=sorted(set(install.rglob("SDL2Config.cmake")) | set(install.rglob("sdl2-config.cmake")))
         if len(cfgs)!=1:raise RuntimeError("SDL2 installation not uniquely resolved")
         opts=["-DSDL2_DIR="+str(cfgs[0].parent),"-DNDS_SDL_BACKEND=SDL2",
               "-DNDS_ENABLE_COMPUTE_RENDERER=OFF","-DNDS_ENABLE_PCAP_BACKEND=OFF",
