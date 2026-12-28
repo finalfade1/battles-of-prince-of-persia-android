@@ -1,0 +1,50 @@
+name: Generic NDS renderer 036 Android component
+on:
+  push:
+    branches: [perf/runtime-036-renderer-integration]
+    paths:
+      - '.github/workflows/nds-renderer-036-android.yml'
+      - 'tools/build_nds_renderer_036_android.py'
+      - 'tools/apply_nds_renderer_036.py'
+      - 'tools/renderer036/**'
+      - 'native/NdsScanline*.h'
+      - 'sources/vendor.tar.xz'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /sources/vendor.tar.xz
+            /native/NdsScanlineSchedule.h
+            /native/NdsScanlineFence.h
+            /tools/apply_nds_renderer_036.py
+            /tools/build_nds_renderer_036_android.py
+            /tools/renderer036/
+      - name: Compile and verify generic ARM64 renderer and bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ndk="$ANDROID_HOME/ndk/27.1.12297006"
+          if [[ ! -d "$ndk" ]]; then
+            sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            test -x "$sdk" || sdk="$(command -v sdkmanager)"
+            "$sdk" "ndk;27.1.12297006"
+          fi
+          python3 tools/build_nds_renderer_036_android.py --archive sources/vendor.tar.xz --ndk "$ndk" --out "$RUNNER_TEMP/nds-renderer-036-android"
+          cd "$RUNNER_TEMP/nds-renderer-036-android"
+          sha256sum -c SHA256SUMS.txt
+      - name: Upload developer static component, corresponding generic sources and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: NDS-Renderer-036-Android-ARM64
+          path: ${{ runner.temp }}/nds-renderer-036-android/
+          if-no-files-found: error
