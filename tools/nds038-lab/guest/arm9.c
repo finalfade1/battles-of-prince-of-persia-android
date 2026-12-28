@@ -27,18 +27,27 @@ static inline void triangle(int x,int y,int z,int radius,u32 c) {
     color((c>>10)|((c&1023)<<5)); vtx(x,y+radius,z);
     REG32(GFX+0x504)=0;
 }
-static u32 budget_work(u32 iterations,u32 seed) {
+static u32 budget_work(u32 iterations,u32 seed,u32 *executed) {
     // Volatile independent scratch RAM prevents optimizing the work away.
     // The loop is actual guest computation, not host sleep or frame retiming.
-    u32 v=seed;
+    u32 v=seed, done=0;
     for (u32 i=0;i<iterations;++i) {
+        // Starting after VBlank, allow work through wrap into active video.
+        // Reserve at least 32 scanlines for geometry and the next VBlank.
+        // Check in small bounded chunks instead of injecting any host wait.
+        if ((i&31u)==0u) {
+            u16 line=REG16(GFX+6);
+            if (line>=160u && line<192u) break;
+        }
         u32 k=(i*73u)&255u;
         u32 t=SCRATCH[k];
         v^=t+i;
         v=(v<<7)|(v>>25);
         v+=0x9e3779b9u;
         SCRATCH[k]=v;
+        ++done;
     }
+    *executed=done;
     return v;
 }
 __attribute__((section(".text.entry"),noreturn)) void _start(void) {
@@ -63,7 +72,7 @@ __attribute__((section(".text.entry"),noreturn)) void _start(void) {
     REG32(GFX+0x208)=1;
     STATUS[0]=0x4c414238;
     STATUS[1]=0;
-    STATUS[5]=0; STATUS[6]=0;
+    STATUS[5]=0; STATUS[6]=0; STATUS[7]=0; STATUS[8]=0;
     for (u32 j=0;j<256u;++j) SCRATCH[j]=0x12345678u^(j*0x9e3779b9u);
     u32 checksum=0x1984a53du;
     for (u32 frame=0;;++frame) {
@@ -77,13 +86,15 @@ __attribute__((section(".text.entry"),noreturn)) void _start(void) {
         switch (phase) {
         case 1: iterations=1000u; break;
         case 2: iterations=2400u; break;
-        case 3: iterations=4000u; break;
+        case 3: iterations=3200u; break;
         case 4: iterations=6500u; break;
         case 5: iterations=((frame%PHASE_FRAMES)/60u)&1u ? 6500u:1000u; break;
         case 6: iterations=2400u; break;
         default: break;
         }
-        checksum=budget_work(iterations,checksum^frame);
+        u32 executed=0;
+        checksum=budget_work(iterations,checksum^frame,&executed);
+        u32 line_before_geometry=REG16(GFX+6);
         const u32 count=48u;
         int wobble=(int)((frame&63u)*20u)-640;
         if (frame&64u) wobble=-wobble;
@@ -101,5 +112,7 @@ __attribute__((section(".text.entry"),noreturn)) void _start(void) {
         STATUS[3]=phase;
         STATUS[5]=iterations;
         STATUS[6]=checksum;
+        STATUS[7]=executed;
+        STATUS[8]=line_before_geometry;
     }
 }

@@ -9,7 +9,7 @@ runtime=a.runtime.resolve()
 host_report=json.loads(a.host_report.read_text())
 assert host_report.get("host_fixture_gate")=="PASS" and host_report["fixture_sha256"]==hashlib.sha256(a.fixture.read_bytes()).hexdigest()
 assert host_report["all_phase_checks_passed"] and host_report["max_guest_frame_error"]<=2
-assert len(host_report["checkpoints"])==10
+assert len(host_report["checkpoints"])==10 and host_report["deadline_guard"]
 assert host_report["audio_samples_checked"]>=512
 report=json.loads((runtime/"BUILD-REPORT.json").read_text())
 if report.get("build_variant")!="generic037" or not report.get("audio_save_source_changed"):

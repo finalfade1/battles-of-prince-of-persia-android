@@ -48,7 +48,7 @@ with log.open("wb") as logf:
                 if "error" in r:raise RuntimeError(f"{cmd}: {r['error']}")
                 return r
             def status():
-                return struct.unpack("<7I",bytes.fromhex(req("read_mem",cpu=9,addr=0x02001000,len=28)["hex"]))
+                return struct.unpack("<9I",bytes.fromhex(req("read_mem",cpu=9,addr=0x02001000,len=36)["hex"]))
             def frame():
                 r=req("framebuffer",engine="A");rgb=bytes.fromhex(r["rgb"])
                 assert r["w"]==256 and r["h"]==192 and len(rgb)==256*192*3
@@ -61,7 +61,7 @@ with log.open("wb") as logf:
                 run=req("run_cycles",arm9=target*frame_cycles)
                 assert run["reached"],run
                 state=status()
-                marker,guest_frames,triangles,phase,audio,iterations,checksum=state
+                marker,guest_frames,triangles,phase,audio,iterations,checksum,executed,line=state
                 actual_arm9=int(run["cycles"][0]);expected_frame=actual_arm9//frame_cycles
                 err=abs(guest_frames-expected_frame);max_err=max(max_err,err)
                 assert marker==0x4c414238 and audio==0x41554430,state
@@ -70,16 +70,23 @@ with log.open("wb") as logf:
                 frame_index=guest_frames-1
                 expected_phase=min(frame_index//240,7)
                 assert triangles==48 and expected_phase==phase,state
-                expected_iterations=(0,1000,2400,4000,6500,0,2400,0)[phase]
+                expected_iterations=(0,1000,2400,3200,6500,0,2400,0)[phase]
                 if phase==5:expected_iterations=6500 if (frame_index%240)//60&1 else 1000
                 assert iterations==expected_iterations,(state,expected_iterations)
+                assert 0<=executed<=iterations and (iterations==0 or executed>0),state
+                assert line<263,state
                 pix,colors=frame();assert colors>=3
                 hashes.add(pix)
                 checks.append({"target_frame":target,"guest_frames":guest_frames,
                     "arm9_cycles":actual_arm9,"phase":phase,"iterations":iterations,
-                    "checksum":checksum,"unique_rgb":colors,"guest_frame_error":err})
+                    "executed_iterations":executed,"line_before_geometry":line,"checksum":checksum,"unique_rgb":colors,"guest_frame_error":err})
                 print("stress checkpoint",checks[-1],flush=True)
             assert len(hashes)>1 and len({c["checksum"] for c in checks})>1
+            # Require a genuinely increased executed CPU load, not merely
+            # a nominal request that the deadline throttles into the same level.
+            levels=[checks[i]["executed_iterations"] for i in range(5)]
+            assert levels[0]==0 and all(a<b for a,b in zip(levels,levels[1:])),levels
+            assert checks[6]["executed_iterations"]>checks[5]["executed_iterations"]
             probe=req("audio_samples",start=2**32,count=0)
             produced=probe["produced"];oldest=probe["oldest"]
             pcm=req("audio_samples",start=max(oldest,produced-2048),count=min(2048,produced))
@@ -88,7 +95,7 @@ with log.open("wb") as logf:
             report={"host_fixture_gate":"PASS","scope":"same generic037 headless source; new independent guest load sweep. Host timing not device timing.",
                 "fixture_sha256":hashlib.sha256(fixture.read_bytes()).hexdigest(),
                 "all_phase_checks_passed":True,"max_guest_frame_error":max_err,
-                "checkpoints":checks,"audio_samples_checked":len(samples),
+                "checkpoints":checks,"executed_levels":levels,"deadline_guard":True,"audio_samples_checked":len(samples),
                 "pcm_min":min(samples),"pcm_max":max(samples),
                 "changed_framebuffer":True,"android_device_test":False}
             a.out.write_text(json.dumps(report,indent=2)+"\n");print(json.dumps(report,indent=2),flush=True)

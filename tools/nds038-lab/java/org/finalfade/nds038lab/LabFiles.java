@@ -150,12 +150,12 @@ final class LabFiles {
               +"Phase 0 frames 0-239: control, 0 iterations\n"
               +"Phase 1 frames 240-479: 1000 iterations\n"
               +"Phase 2 frames 480-719: 2400 iterations\n"
-              +"Phase 3 frames 720-959: 4000 iterations\n"
-              +"Phase 4 frames 960-1199: 6500 iterations\n"
-              +"Phase 5 frames 1200-1439: 1000/6500 alternates every 60 guest frames\n"
+              +"Phase 3 frames 720-959: 3200 iterations\n"
+              +"Phase 4 frames 960-1199: 6500 iteration ceiling\n"
+              +"Phase 5 frames 1200-1439: 1000/6500 iteration ceiling alternates every 60 guest frames\n"
               +"Phase 6 frames 1440-1679: 2400 iterations\n"
               +"Phase 7 frames 1680-1919: control, 0 iterations; final 60 frames hold control\n"
-              +"Cycles per ARM9 video frame=1120380; discard intervals intersecting boundary (+/-2 frames).\n")
+              +"Deadline guard caps actual work to reserve 32 scanlines for geometry. Requested iterations are ceilings. Cycles per ARM9 video frame=1120380; discard intervals intersecting boundary (+/-2 frames).\n")
               .getBytes(StandardCharsets.UTF_8));
             z.closeEntry();
             for(String name:new String[]{"device.txt","timeline.txt","exit.txt","runtime.log"}) {

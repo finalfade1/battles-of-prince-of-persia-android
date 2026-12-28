@@ -57,9 +57,9 @@ public final class RunActivity extends SDLActivity {
     private final Runnable tick=new Runnable(){public void run(){
         if(isFinishing()||session==null||quitSent)return;
         long now=SystemClock.elapsedRealtime();
-        LabFiles.Stats stats=LabFiles.stats(session,false);
-        if(stats.intervals>0&&firstSample==0){firstSample=now;mark("First performance sample observed");}
         if(now-lastThermalSample>=5000) {
+            LabFiles.Stats stats=LabFiles.stats(session,false);
+            if(stats.intervals>0&&firstSample==0){firstSample=now;mark("First performance sample observed");}
             lastThermalSample=now;
             mark("Thermal="+LabFiles.thermal(RunActivity.this)+" observed_frames="+stats.frames);
         }
@@ -71,7 +71,7 @@ public final class RunActivity extends SDLActivity {
             if(!nativeCommand(3))finish();
             return;
         }
-        handler.postDelayed(this,600);
+        handler.postDelayed(this,1000);
     }};
     @Override protected void onDestroy(){
         handler.removeCallbacks(tick);
