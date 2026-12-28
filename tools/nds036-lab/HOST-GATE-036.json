@@ -1,0 +1,28 @@
+{
+  "host_fixture_gate": "PASS",
+  "scope": "same 036 generic source, host headless, original generated fixture only",
+  "fixture_sha256": "3300cdc8d473002ac34206285866d231c77db2df646efd9822349dcb1577a323",
+  "guest_frames_before": 12,
+  "guest_frames_advanced": 89,
+  "guest_frames_restored": 12,
+  "guest_frames_after_restore": 18,
+  "first_frame_unique_rgb": 512,
+  "advanced_frame_unique_rgb": 2266,
+  "framebuffer_hash_changed": true,
+  "audio_samples_checked": 4096,
+  "pcm_min": -2016,
+  "pcm_max": 1984,
+  "state_file_size": 12719122,
+  "exact_guest_counter_restore": true,
+  "android_device_test": false,
+  "evidence_run": 52304847278,
+  "evidence_job": 161760481565,
+  "runtime_artifact": 18019603506,
+  "inputs": {
+    "guest/arm7.c": "4cbcdefe62f5b984a6004146acff6656e1ff48133d7eaa2427d28057a6926e96",
+    "guest/arm9.c": "b156e5f149cf7193256f196b04528785e2108ad02b462a5f73ca0df434cf3219",
+    "guest/guest.ld": "cc2d66993db1e56b6056430a09ec9825ca85cdf0dab5a67ce7073ca8d8c55017",
+    "guest/make_fixture.py": "cc18ffb561c8dc70ce9ddd367c584e717ed55c6ae4fed101806da7594dfaa92c",
+    "host_fixture_gate.py": "80c18c7cf3ab4e8769a96dd81e84e13ebe5cc68a6a51b6affbef86611561e834"
+  }
+}

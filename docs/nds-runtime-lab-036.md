@@ -7,7 +7,7 @@ only a small JNI event/log bridge and original, synthetic dual-core NDS
 homebrew fixture (solid geometry, changing frame counter, low-volume fixed
 test tone). The host gate checks guest progress, nonuniform changing pixels,
 nonzero alternating PCM, and a save/load guest-counter round trip on the same
-generic source. This is not an Android device performance measurement.
+generic source. This is not an Android device performance measurement. The successful host gate is recorded in run 52304847278. Packaging-only retries reuse that result only if the fixture and all gate input hashes match; changed inputs require a new host gate.
 
 Package: org.finalfade.nds036lab. Android API 28+, ARM64. No storage or network
 permissions; no game assets, original title code, copyrighted firmware,

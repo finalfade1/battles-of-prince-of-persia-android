@@ -6,6 +6,8 @@ root=pathlib.Path(__file__).resolve().parent
 out=a.out.resolve();out.mkdir(parents=True,exist_ok=False)
 work=out/"work";work.mkdir()
 runtime=a.runtime.resolve()
+host_report=json.loads(a.host_report.read_text())
+assert host_report.get("host_fixture_gate")=="PASS" and host_report["fixture_sha256"]==hashlib.sha256(a.fixture.read_bytes()).hexdigest()
 EXPECTED={"libnds_generic036.so":"685acf1e7e64b1e296021d2d34e6962108006657bb2b001f41d103f8ad2df6a6",
           "libSDL2.so":"00950d68dd9ac8ea5b52a45b13f999eef0214770552873cce2fad0245c4fad3a"}
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -74,7 +76,7 @@ call(bt/"aapt2","compile","--dir",root/"res","-o",compiled)
 base=work/"base.apk"
 call(bt/"aapt2","link","-o",base,"-I",platform,"--manifest",root/"AndroidManifest.xml","-A",lic,compiled)
 sources=sorted(java.rglob("*.java"))+sorted((root/"java").rglob("*.java"))
-call("javac","-encoding","UTF-8","-source","8","-target","8","-bootclasspath",platform,"-d",classes,*sources)
+call("javac","-encoding","UTF-8","-source","8","-target","8","-classpath",platform,"-d",classes,*sources)
 classfiles=sorted(classes.rglob("*.class"))
 call(bt/"d8","--lib",platform,"--min-api","28","--output",dex,*classfiles)
 with zipfile.ZipFile(base,"a",compression=zipfile.ZIP_STORED) as z:

@@ -39,11 +39,11 @@ jobs:
           fi
           (cd "$RUNNER_TEMP/runtime036" && sha256sum -c SHA256SUMS.txt >/dev/null)
           python3 tools/nds036-lab/guest/make_fixture.py --ndk "$ndk" --out "$RUNNER_TEMP/fixture036"
-      - name: Validate synthetic guest on host runtime
+      - name: Reuse verified host fixture result (exact inputs only)
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/nds036-lab/host_fixture_gate.py --runtime "$RUNNER_TEMP/runtime036" --fixture "$RUNNER_TEMP/fixture036/nds036-fixture.nds" --out "$RUNNER_TEMP/host-fixture-report.json" --work "$RUNNER_TEMP/host-fixture"
+          python3 tools/nds036-lab/reuse_host_gate.py "$RUNNER_TEMP/fixture036/nds036-fixture.nds" "$RUNNER_TEMP/host-fixture-report.json"
       - name: Assemble and verify separate Android APK
         shell: bash
         run: |

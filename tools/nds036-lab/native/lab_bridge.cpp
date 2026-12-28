@@ -23,8 +23,9 @@ Java_org_finalfade_nds036lab_RunActivity_nativePrepare(JNIEnv* env,jclass,jstrin
     char log[1024];
     int l=std::snprintf(log,sizeof(log),"%s/runtime.log",s);
     int r=std::snprintf(result_path,sizeof(result_path),"%s/exit.txt",s);
+    int cwd=chdir(s);
     env->ReleaseStringUTFChars(dir,s);
-    if (l<0||r<0||l>=(int)sizeof(log)||r>=(int)sizeof(result_path)) return JNI_FALSE;
+    if (cwd!=0||l<0||r<0||l>=(int)sizeof(log)||r>=(int)sizeof(result_path)) return JNI_FALSE;
     int fd=open(log,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
     if(fd<0) return JNI_FALSE;
     if(dup2(fd,STDOUT_FILENO)<0||dup2(fd,STDERR_FILENO)<0){close(fd);return JNI_FALSE;}

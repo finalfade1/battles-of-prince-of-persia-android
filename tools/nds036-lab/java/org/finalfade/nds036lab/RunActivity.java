@@ -45,7 +45,7 @@ public final class RunActivity extends SDLActivity {
         }
         String base=session.getAbsolutePath();
         return new String[]{"--interactive","--freebios","--boot","direct","--generated-firmware",
-            "--rom",base+"/fixture.nds","--config",base+"/fixture.toml","--no-save",
+            "--identity-mac","02:00:00:36:00:01","--rom",base+"/fixture.nds","--config",base+"/fixture.toml","--no-save",
             "--network","off","--wfc","off","--local-wireless","off","--no-coverage-manifest",
             "--diagnostics","on","--diagnostics-dir",base+"/diagnostics","--diagnostics-interval-ms","1000",
             "--savestate-dir",base+"/states","--runtime-settings-path",base+"/settings.toml",
