@@ -1,0 +1,55 @@
+name: Generic NDS 043 Android renderer A/B
+on:
+  push:
+    branches: [perf/runtime-043-android-pair]
+    paths:
+      - 'tools/nds043/**'
+      - '.github/workflows/nds-runtime-043-android-pair.yml'
+      - 'docs/RUNTIME_ANDROID_PAIR_043.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /sources/vendor.tar.xz
+            /patches/mobile-013.patch
+            /patches/mobile-023.patch
+            /patches/mobile-026.patch
+            /native/mobile_audio.h
+            /native/mobile_color.h
+            /native/mobile_frontend.h
+            /native/mobile_quicksave.h
+            /native/mobile_stretch.h
+            /native/NdsScanlineSchedule.h
+            /native/NdsScanlineFence.h
+            /tools/apply_nds_renderer_036.py
+            /tools/build_nds_generic_runtime_036.py
+            /tools/renderer036/
+            /tools/nds040/
+            /tools/nds041/
+            /tools/nds043/
+      - name: Build signed independent ARM64 diagnostic with matched renderers
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ndk="$ANDROID_HOME/ndk/27.1.12297006"
+          if [[ ! -d "$ndk" ]]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"; fi
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          python3 tools/nds041/guest/make_fixture.py --ndk "$ndk" --out "$RUNNER_TEMP/fixture041"
+          python3 tools/nds043/build.py --archive sources/vendor.tar.xz --fixture "$RUNNER_TEMP/fixture041/nds041-fill.nds" --ndk "$ndk" --sdk "$ANDROID_HOME" --work "$RUNNER_TEMP/work043" --out "$RUNNER_TEMP/report043"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NDS-Renderer-AB-043
+          path: ${{ runner.temp }}/report043/
+          if-no-files-found: error
