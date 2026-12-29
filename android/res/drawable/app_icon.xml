@@ -1,13 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@android:color/black" />
+    <background><shape android:shape="rectangle"><solid android:color="#022B30"/></shape></background>
     <foreground>
-        <!-- Keep the original artwork intact. Frame the Prince inside the
-             launcher's central 72 dp viewport on its 108 dp canvas. -->
-        <inset android:insetLeft="-11dp" android:insetRight="-5dp"
-            android:insetTop="-10dp" android:insetBottom="-6dp">
-            <bitmap android:src="@drawable/prince_cover" android:gravity="fill"
-                android:filter="true" />
-        </inset>
+        <vector android:width="108dp" android:height="108dp"
+                android:viewportWidth="108" android:viewportHeight="108">
+            <!-- FinalFade: overlapping tactics cards and an hourglass. -->
+            <group android:rotation="-18" android:pivotX="46" android:pivotY="50">
+                <path android:fillColor="#00B5A6"
+                    android:pathData="M34,27 H58 Q62,27 62,31 V69 Q62,73 58,73 H34 Q30,73 30,69 V31 Q30,27 34,27 Z"/>
+            </group>
+            <group android:rotation="11" android:pivotX="60" android:pivotY="56">
+                <path android:fillColor="#FFBC30"
+                    android:pathData="M46,32 H74 Q78,32 78,36 V76 Q78,80 74,80 H46 Q42,80 42,76 V36 Q42,32 46,32 Z"/>
+            </group>
+            <path android:fillColor="#022B30"
+                android:pathData="M49,40 H71 Q72,40 72,41 V43 Q72,44 71,44 H70 C70,53 62,53 62,56 C62,59 70,59 70,68 H71 Q72,68 72,69 V71 Q72,72 71,72 H49 Q48,72 48,71 V69 Q48,68 49,68 H50 C50,59 58,59 58,56 C58,53 50,53 50,44 H49 Q48,44 48,43 V41 Q48,40 49,40 Z"/>
+            <path android:fillColor="#FFDC84"
+                android:pathData="M53,48 C57,47 60,50 67,48 C65,51 60.5,52 60.5,56 C60.5,61 67,62 68,68 H52 C53,62 59.5,61 59.5,56 C59.5,52 55,51 53,48 Z"/>
+        </vector>
     </foreground>
 </adaptive-icon>
