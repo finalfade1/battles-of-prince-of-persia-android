@@ -20,7 +20,7 @@ def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def call(*args,**kw):
     print("+"," ".join(map(str,args)),flush=True)
     subprocess.run(list(map(str,args)),check=True,**kw)
-def build(archive,work):
+def build(archive,work,overlay=None):
     source=work/"framework";extract(archive,source)
     vendor=source/"vendor";r=vendor/"ndsrecomp/runner"
     # Only generic mobile policy edits from stable 026; the original mobile
@@ -68,6 +68,7 @@ set(NDS_BUILD_VARIANT "generic041-host")
         actual=target/"ndsrecomp/runner"
         shutil.rmtree(actual);shutil.move(str(dest),actual)
         apply(actual,work/"pair",variant)
+        if overlay is not None: overlay(actual,variant)
         runner_sources[variant]=inventory(target/"ndsrecomp")
         b=work/(variant+"-build")
         opts=["-DSDL2_DIR="+str(conf[0].parent),"-DNDS_SDL_BACKEND=SDL2","-DNDS_ENABLE_COMPUTE_RENDERER=OFF",
