@@ -20,3 +20,5 @@ if ! grep -q 'bpop_save_action' vendor/ndsrecomp/runner/src/frontend.cpp; then
     patch --batch --forward -d vendor/ndsrecomp -p1 < patches/mobile-026.patch
 fi
 python3 tools/check_sources.py
+
+bash tools/apply046.sh

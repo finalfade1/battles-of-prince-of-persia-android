@@ -1,0 +1,46 @@
+--- a/runner/src/gpu2d.cpp
++++ b/runner/src/gpu2d.cpp
+@@ -1789,6 +1789,9 @@
+     std::atomic<uint64_t> head{0};
+     std::atomic<uint64_t> claim{0};
+     std::atomic<uint64_t> done{0};
++    // Only the scheduler waits for completion. An idle scheduler needs
++    // neither the worker mutex nor a completion signal.
++    std::atomic<uint64_t> waiting_for{0};
+     std::atomic<bool> stop{false};
+     std::mutex m;
+     std::condition_variable work_cv;
+@@ -1849,11 +1852,14 @@
+         }
+         if (!have) continue;
+         render_line_job(pool->jobs[index % kJobSlots], *sc);
+-        pool->done.fetch_add(1, std::memory_order_acq_rel);
+-        {
++        // Pair the sequentially consistent completion and target operations
++        // with the scheduler's publish/recheck. Either it sees completion or
++        // the last finisher sees the request. Earlier workers need no lock.
++        const uint64_t finished = pool->done.fetch_add(1) + 1;
++        if (pool->waiting_for.load() == finished) {
+             std::lock_guard<std::mutex> lock(pool->m);
++            pool->done_cv.notify_one();
+         }
+-        pool->done_cv.notify_all();
+     }
+ }
+ 
+@@ -1945,10 +1951,12 @@
+         ++g_fence_helped_lines;
+         pool->done.fetch_add(1, std::memory_order_acq_rel);
+     }
+-    while (pool->done.load(std::memory_order_acquire) < target) {
++    if (pool->done.load(std::memory_order_acquire) < target) {
+         std::unique_lock<std::mutex> lock(pool->m);
+-        if (pool->done.load(std::memory_order_acquire) >= target) break;
+-        pool->done_cv.wait_for(lock, std::chrono::microseconds(200));
++        pool->waiting_for.store(target);
++        while (pool->done.load() < target)
++            pool->done_cv.wait_for(lock, std::chrono::microseconds(200));
++        pool->waiting_for.store(0);
+     }
+     g_fence_wait_ns += ns_since(wait_start, std::chrono::steady_clock::now());
+     nds_gpu2d_jobs_outstanding.store(0u, std::memory_order_relaxed);

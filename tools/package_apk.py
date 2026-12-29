@@ -39,8 +39,13 @@ def main():
     run(args.build_tools/'d8','--release','--min-api','28','--lib',args.android_jar,'--output',dex,jar)
     compiled = work/'resources.zip'
     run(args.build_tools/'aapt2','compile','--dir',ROOT/'android/res','-o',compiled)
+    manifest = ROOT/'android/AndroidManifest.xml'
+    if os.environ.get('NDS_PROFILE046') == '1':
+        from profile046 import profile
+        profile(manifest, work/'profile-manifest.xml')
+        manifest = work/'profile-manifest.xml'
     base = work/'base.apk'
-    run(args.build_tools/'aapt2','link','-o',base,'-I',args.android_jar,'--manifest',ROOT/'android/AndroidManifest.xml',
+    run(args.build_tools/'aapt2','link','-o',base,'-I',args.android_jar,'--manifest',manifest,
         '-A',ROOT/'android/assets',compiled)
     with zipfile.ZipFile(base,'a',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for f in dex.glob('*.dex'): z.write(f,f.name)
