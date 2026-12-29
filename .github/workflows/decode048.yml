@@ -1,0 +1,57 @@
+name: Decode cache ARM64 candidate
+on:
+  push:
+    branches: [perf/runtime-048-decode-cache]
+    paths: ['candidate/**', '.github/workflows/decode048.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure Android SDK
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -d "$ANDROID_HOME/ndk/27.1.12297006" ]; then
+            "$sdk" 'ndk;27.1.12297006' > /dev/null
+          fi
+          command -v ninja || sudo apt-get install -y ninja-build
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+          echo "ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
+          echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-35/android.jar" >> "$GITHUB_ENV"
+      - name: Verify fallback and cached paths
+        run: |
+          set -eu
+          bash tools/unpack.sh
+          cp -r candidate vendor/ndsrecomp/
+          cd vendor/ndsrecomp
+          patch --batch --fuzz=0 -p1 < candidate/decoder.patch
+          cp candidate/decode_cache.h runner/src/
+          bash candidate/check.sh
+          sed -i '1i#define FF_DECODE_CACHE 1' runner/src/tier3.cpp
+      - name: Build ARM64 runtime with unchanged save identity
+        env:
+          BPOP_NATIVE_ONLY: "1"
+          BUILD_JOBS: "3"
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+        run: |
+          set -eu
+          bash build.sh > build-log.txt 2>&1 || { tail -70 build-log.txt; exit 1; }
+          mkdir out
+          cp -L build/native/libmain.so build/native/generated/nds_build_id.h "$ANDROID_BUILD_TOOLS/lib/apksigner.jar" out/
+          readelf -h out/libmain.so | grep AArch64
+          nm -C out/libmain.so > symbols.txt
+          grep 'tier3_run(unsigned int)::cache' symbols.txt
+          cat out/nds_build_id.h
+          sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime048
+          path: out/
+          retention-days: 1
+          if-no-files-found: error
