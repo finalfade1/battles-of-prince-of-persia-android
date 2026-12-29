@@ -1,0 +1,47 @@
+name: Generic NDS renderer 040 matched pair
+on:
+  push:
+    branches: [perf/runtime-040-matched-renderer]
+    paths:
+      - 'tools/nds040/**'
+      - '.github/workflows/nds-runtime-040-paired.yml'
+      - 'docs/RUNTIME_MATCHED_PAIR_040.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /sources/vendor.tar.xz
+            /patches/mobile-013.patch
+            /patches/mobile-023.patch
+            /patches/mobile-026.patch
+            /native/mobile_audio.h
+            /native/mobile_color.h
+            /native/mobile_frontend.h
+            /native/mobile_quicksave.h
+            /native/mobile_stretch.h
+            /native/NdsScanlineSchedule.h
+            /native/NdsScanlineFence.h
+            /tools/apply_nds_renderer_036.py
+            /tools/renderer036/
+            /tools/nds040/
+      - name: Qualify source-only matched pair and actual generic ARM64 objects
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ndk="$ANDROID_HOME/ndk/27.1.12297006"
+          if [[ ! -d "$ndk" ]]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"; fi
+          python3 tools/nds040/validate_pair.py --archive sources/vendor.tar.xz --work "$RUNNER_TEMP/040-work" --report "$RUNNER_TEMP/040-report" --ndk "$ndk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NDS-Runtime-040-Pair-Qualification
+          path: ${{ runner.temp }}/040-report/
+          if-no-files-found: error

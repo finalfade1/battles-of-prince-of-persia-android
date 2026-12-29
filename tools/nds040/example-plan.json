@@ -1,0 +1,9 @@
+{
+  "device": "Same physical device and display configuration in both legs",
+  "workload": "Same locally selected independent workload, stimulus and phase",
+  "settings": "Same execution engine/build flags, Classic audio, display, interpolation off, governor off",
+  "same_checkpoint_and_input_sequence": true,
+  "no_lifecycle_or_state_actions": true,
+  "control": {"log": "control.log", "start_ms": 10000, "end_ms": 50000, "thermal_start": 0, "thermal_end": 0},
+  "candidate": {"log": "candidate.log", "start_ms": 10000, "end_ms": 50000, "thermal_start": 0, "thermal_end": 0}
+}
