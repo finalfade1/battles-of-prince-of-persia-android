@@ -14,7 +14,12 @@ javac --release 8 -encoding UTF-8 -classpath "$api" -d "$out/classes" @"$out/inp
 jar cf "$out/classes.jar" -C "$out/classes" .
 "$bt/d8" --release --min-api 28 --lib "$api" --output "$out/dex" "$out/classes.jar"
 "$bt/aapt2" compile --dir android/res -o "$out/res.zip"
-"$bt/aapt2" link --manifest android/AndroidManifest.xml -I "$api" -A android/assets -o "$out/base.apk" "$out/res.zip"
+manifest=android/AndroidManifest.xml
+if [[ ${NDS_PROFILE046:-0} == 1 ]]; then
+    python3 tools/profile046.py "$manifest" "$out/AndroidManifest.xml"
+    manifest="$out/AndroidManifest.xml"
+fi
+"$bt/aapt2" link --manifest "$manifest" -I "$api" -A android/assets -o "$out/base.apk" "$out/res.zip"
 zip -qj "$out/base.apk" "$out/dex/classes.dex"
 "$bt/zipalign" -f -P 16 4 "$out/base.apk" build/launcher-unsigned.apk
 "$bt/aapt" dump badging build/launcher-unsigned.apk > build/launcher-info.txt

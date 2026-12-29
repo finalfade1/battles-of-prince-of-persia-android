@@ -1,0 +1,46 @@
+name: Check profile manifest 047
+on:
+  push:
+    branches: [perf/runtime-046-completion]
+    paths: ['.github/workflows/profile047.yml','tools/profile046.py','tools/build_launcher.sh']
+permissions:
+  contents: read
+jobs:
+  manifest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /android/AndroidManifest.xml
+            /tools/profile046.py
+            /tools/build_launcher.sh
+      - run: |
+          set -euo pipefail
+          bash -n tools/build_launcher.sh
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          api="$ANDROID_HOME/platforms/android-35/android.jar"
+          if [[ ! -x "$bt/aapt2" || ! -f "$api" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          mkdir -p res/drawable out
+          echo '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"/>' > res/drawable/app_icon.xml
+          "$bt/aapt2" compile --dir res -o res.zip
+          cp android/AndroidManifest.xml control.xml
+          python3 tools/profile046.py control.xml profile.xml
+          for variant in control profile; do
+            "$bt/aapt2" link --manifest "$variant.xml" -I "$api" -o "$variant.apk" res.zip
+            unzip -p "$variant.apk" AndroidManifest.xml > "out/$variant.axml"
+            "$bt/aapt2" dump xmltree "$variant.apk" --file AndroidManifest.xml > "out/$variant.txt"
+          done
+          grep -q 'E: profileable' out/profile.txt
+          grep -q 'android:shell' out/profile.txt
+          cp "$bt/lib/apksigner.jar" out/
+          cd out && sha256sum * > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: profile-manifest-check
+          path: out/
+          retention-days: 1
