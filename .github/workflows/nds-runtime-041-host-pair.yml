@@ -1,0 +1,54 @@
+name: Generic NDS runtime 041 matched host screen
+on:
+  push:
+    branches: [perf/runtime-041-host-pair]
+    paths:
+      - 'tools/nds041/**'
+      - '.github/workflows/nds-runtime-041-host-pair.yml'
+      - 'docs/RUNTIME_HOST_SCREEN_041.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host-screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /sources/vendor.tar.xz
+            /patches/mobile-013.patch
+            /patches/mobile-023.patch
+            /patches/mobile-026.patch
+            /native/mobile_audio.h
+            /native/mobile_color.h
+            /native/mobile_frontend.h
+            /native/mobile_quicksave.h
+            /native/mobile_stretch.h
+            /native/NdsScanlineSchedule.h
+            /native/NdsScanlineFence.h
+            /tools/apply_nds_renderer_036.py
+            /tools/build_nds_generic_runtime_036.py
+            /tools/renderer036/
+            /tools/nds040/
+            /tools/nds041/
+      - name: Prepare original independent guest fixture
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ndk="$ANDROID_HOME/ndk/27.1.12297006"
+          if [[ ! -d "$ndk" ]]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"; fi
+          python3 tools/nds041/guest/make_fixture.py --ndk "$ndk" --out "$RUNNER_TEMP/fixture041"
+      - name: Link matched generic host runtimes and run correctness and pacing screen
+        run: |
+          set -euo pipefail
+          python3 tools/nds041/evaluate.py --archive sources/vendor.tar.xz --fixture "$RUNNER_TEMP/fixture041/nds041-fill.nds" --work "$RUNNER_TEMP/work041" --report "$RUNNER_TEMP/report041"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NDS-Runtime-041-Host-Screen
+          path: ${{ runner.temp }}/report041/
+          if-no-files-found: warn
