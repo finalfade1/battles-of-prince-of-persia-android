@@ -45,8 +45,9 @@ jobs:
           mkdir out
           cp -L build/native/libmain.so build/native/generated/nds_build_id.h "$ANDROID_BUILD_TOOLS/lib/apksigner.jar" out/
           readelf -h out/libmain.so | grep AArch64
-          nm -C out/libmain.so > symbols.txt
-          grep 'tier3_run(unsigned int)::cache' symbols.txt
+          nm out/libmain.so > symbols.txt
+          grep -E 'tier3_runjE5cache|ff048' symbols.txt || readelf --debug-dump=decodedline out/libmain.so | grep 'decode_cache.h' > cache-lines.txt
+          if test -e cache-lines.txt; then head cache-lines.txt; fi
           cat out/nds_build_id.h
           sha256sum out/*
       - uses: actions/upload-artifact@v4
