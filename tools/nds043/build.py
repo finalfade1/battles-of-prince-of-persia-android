@@ -63,7 +63,7 @@ target_link_libraries(nds_runner PRIVATE log android)
     install=work/"sdl-install"
     call("cmake","-S",vendor/"SDL","-B",work/"sdl",*common,"-DSDL_SHARED=ON","-DSDL_STATIC=OFF","-DSDL_TEST=OFF","-DSDL_TESTS=OFF","-DCMAKE_INSTALL_PREFIX="+str(install))
     call("cmake","--build",work/"sdl","--target","install","-j","4")
-    conf=list(install.rglob("sdl2-config.cmake"));check(len(conf)==1,"SDL config missing")
+    conf=list(install.rglob("SDL2Config.cmake"))+list(install.rglob("sdl2-config.cmake"));check(len(conf)==1,"SDL config missing or ambiguous")
     sl=list(install.rglob("libSDL2.so"));check(len(sl)==1,"SDL2 missing")
     libs=work/"libs";libs.mkdir();shutil.copyfile(sl[0],libs/"libSDL2.so")
     checks={"libSDL2.so":elf(libs/"libSDL2.so",tools)}
