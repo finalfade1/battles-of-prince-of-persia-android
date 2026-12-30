@@ -8,6 +8,8 @@
 
 <p align="center">
   <a href="https://github.com/finalfade1/battles-of-prince-of-persia-android/releases"><img src="https://raw.githubusercontent.com/finalfade1/battles-of-prince-of-persia-android/apk-stats/downloads.svg" height="26" alt="APK downloads across public releases"></a>
+  &nbsp;
+  <a href="https://playported.com/ports/4657-battles-of-prince-of-persia/"><img src="https://playported.com/badge.svg" height="26" alt="Listed on PlayPorted"></a>
 </p>
 
 <p align="center">
