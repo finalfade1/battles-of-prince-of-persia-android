@@ -31,7 +31,9 @@ public:
     }
     bool skip_present(uint32_t queued, bool active) {
         const bool low = active && queued < std::max(quantum_ * 3, steady_frames() / 3);
-        if (low && consecutive_skips_ < 2) {
+        // Keep a drawing opportunity every other frame with three full pulls left.
+        const unsigned limit = queued >= 3 * quantum_ ? 1u : 2u;
+        if (low && consecutive_skips_ < limit) {
             ++consecutive_skips_;
             ++skipped_;
             return true;

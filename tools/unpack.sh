@@ -28,3 +28,8 @@ if ! grep -q '^#define FF_DECODE_CACHE 1' "$here/runner/src/tier3.cpp"; then
     cp candidate/decode_cache.h "$here/runner/src/"
     sed -i '1i#define FF_DECODE_CACHE 1' "$here/runner/src/tier3.cpp"
 fi
+
+if ! grep -q 'BpopRetry save_retry' "$here/runner/src/frontend.cpp"; then
+    patch --batch --fuzz=0 -d "$here" -p1 < candidate/recovery.patch
+fi
+cp candidate/{decode_cache,recovery}.h "$here/runner/src/"

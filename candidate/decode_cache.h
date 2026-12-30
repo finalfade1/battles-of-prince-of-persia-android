@@ -3,36 +3,36 @@
 #include "thumb_decode.h"
 
 namespace ff048 {
-// Pure memoization. Never skips the bus fetch, provenance, accounting or execution.
-// Return by value: a reentrant bus callback can evict a slot during step().
+// Aligned ARM and Thumb addresses leave distinct nonzero mode tags.
+// Keep hot validation keys separate from decoded operands.
 struct DecodeCache {
-    struct Slot {
-        armv4t::Instr decoded;
-        bool valid;
-    };
-    Slot slots[1024]{};
+    uint64_t keys[2048]{};
+    armv4t::Instr data[2048]{};
     unsigned misses{}, bypass{};
-    armv4t::Instr get(uint32_t address, uint32_t raw, bool thumb) {
-        // Avoid persistent replacement costs on one-pass or conflicting streams.
+    static armv4t::Instr decode(uint32_t address,uint32_t raw,bool thumb) {
+        return thumb ? armv4t::ThumbDecoder::decode(static_cast<uint16_t>(raw),address)
+                     : armv4t::ArmDecoder::decode(raw,address);
+    }
+    armv4t::Instr get(uint32_t address,uint32_t raw,bool thumb) {
         if (bypass) {
             --bypass;
-            return thumb ? armv4t::ThumbDecoder::decode(static_cast<uint16_t>(raw), address)
-                         : armv4t::ArmDecoder::decode(raw, address);
+            return decode(address,raw,thumb);
         }
-        auto& slot = slots[((address >> (thumb ? 1 : 2)) ^ (address >> 12)) & 1023u];
-        auto& d = slot.decoded;
-        if (!slot.valid || d.pc != address || d.raw != raw || d.thumb != thumb) {
-            d = thumb ? armv4t::ThumbDecoder::decode(static_cast<uint16_t>(raw), address)
-                      : armv4t::ArmDecoder::decode(raw, address);
-            slot.valid = true;
-            if (++misses == 2048) {
+        const unsigned index = address >> (thumb ? 1 : 2);
+        const unsigned slot = (index ^ (address >> 12)) & 2047u;
+        const uint64_t key = (uint64_t(raw) << 32) | address | (thumb ? 1u : 2u);
+        auto& d = data[slot];
+        if (keys[slot] != key) {
+            d = decode(address,raw,thumb);
+            keys[slot] = key;
+            if (++misses == 4096) {
                 misses = 0;
                 bypass = 16384;
             }
         } else {
             misses = 0;
         }
-        return d;
+        return d; // Reentrant bus callbacks can replace this line during step.
     }
 };
 }
