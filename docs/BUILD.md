@@ -1,16 +1,16 @@
-# Build and verify v0.2.3
+# Build and verify v0.2.7
 
-[Back to the Android guide](../README.md) · [Package checks](../validation/v0.2.3/packaging-checks.json) · [Test history](../REVIEW.md)
+[Back to the Android guide](../README.md) · [Package checks](../validation/v0.2.7/packaging-checks.json) · [Test history](../REVIEW.md)
 
 ## Verify the download
 
-Download the APK and `SHA256SUMS.txt` from the [same release](https://github.com/finalfade1/battles-of-prince-of-persia-android/releases/tag/v0.2.3). In that directory, run `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash .\Battles_of_Prince_of_Persia_v0.2.3.apk` in PowerShell. Android SDK Build Tools can verify the certificate with `apksigner verify --verbose --print-certs Battles_of_Prince_of_Persia_v0.2.3.apk`.
+Download the APK and `SHA256SUMS.txt` from the [same release](https://github.com/finalfade1/battles-of-prince-of-persia-android/releases/tag/v0.2.7). In that directory, run `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash .\Battles_of_Prince_of_Persia_v0.2.7.apk` in PowerShell. Android SDK Build Tools can verify the certificate with `apksigner verify --verbose --print-certs Battles_of_Prince_of_Persia_v0.2.7.apk`.
 
 | Check | Release value |
 | --- | --- |
-| Android package | `org.finalfade.bpop` · version code 8 · API 28+ · arm64-v8a |
-| APK size | 30,229,987 bytes |
-| APK SHA-256 | `69cdb75d818ac6af3e5aa33820f322b360a0e38c9857940332e506465f16ce46` |
+| Android package | `org.finalfade.bpop` · version code 13 · API 28+ · arm64-v8a |
+| APK size | 30,320,075 bytes |
+| APK SHA-256 | `84273bf141dd425340c459fe63ea2db3844f2d1d0f25e272daed5a98218786a7` |
 | Signing certificate SHA-256 | `a8f980486625a02885e0c0ea37aff56ae0bca776abdc730db9aa610cddd3159a` |
 
 The ROM has a different [checksum](../README.md#install-and-play). Only the player needs a cartridge image. The source archives contain all 73 translated banks required to compile the runtime.
@@ -25,7 +25,7 @@ bash tools/test_host.sh
 bash tools/test_save.sh
 ```
 
-Unpacking checks both archives against [SHA256SUMS](../sources/SHA256SUMS), applies the 0.1.3 and 0.2.3 patches and checks framework provenance and bank dispatch hashes. The save test uses the core serializer with synthetic device state. The desktop session probe requires a separate desktop runner and an explicit `--rom` path. Keep local captures and saves outside the checkout.
+Unpacking checks both archives against [SHA256SUMS](../sources/SHA256SUMS), applies the mobile patches and the 0.2.7 decode cache and checks framework provenance and bank dispatch hashes. The save test uses the core serializer with synthetic device state. The desktop session probe requires a separate desktop runner and an explicit `--rom` path. Keep local captures and saves outside the checkout.
 
 ## Compile Android components
 

@@ -1,5 +1,94 @@
 # Battles of Prince of Persia for Android
 
+## Android 0.2.6 test build
+
+The 0.2.5 phone session sounded smoother after switching to Classic.
+Classic now applies when no preference has been saved. The callback
+and queue policy are unchanged from 0.2.5. Natural remains selectable.
+
+The session loaded slot 1 and later saved it successfully. Loading a
+snapshot deliberately detaches the running session from the cartridge
+file on disk. Exporting that file could therefore return older progress.
+The [backup menu](CONTROLS.md#keeping-a-campaign-safe) can now export a
+full snapshot or the live cartridge data. It also supports loading a
+compatible snapshot and returning to the pre-import position. These
+operations leave slot 1 untouched.
+
+The [host tests](validation/v0.2.6/host-tests.txt) use synthetic processor
+state and cartridge data. They cover restoration, invalid imports, file
+transfers and audio output. The [package checks](validation/v0.2.6/packaging-checks.json)
+compare the signing certificate and runtime identity with the previous build.
+
+On Android, first export slot 1 and load the existing quick save. Back up
+a recognizable position, move to another screen, then import that file.
+Check both the imported position and Restore pre-import position before
+overwriting slot 1. Listen during sustained play and after resuming from
+the file picker. Device testing is pending.
+
+## Android 0.2.5 test build
+
+The 0.2.4 phone test produced audible warbling and slower music. Over
+55 logging intervals, the callback added 907,509 stereo frames, equivalent
+to 27.7 seconds at 32,728 Hz. The previous session added about four seconds
+in its first 55 intervals. Scenes and timing differed between the sessions.
+The synthetic 0.2.4 queue test counted shortages and missed this regression.
+
+**Natural** disables time stretching. It always takes the regular stereo
+copy path, including normal zero-fill if insufficient audio is available.
+**Classic** selects the v0.2.3 overlap algorithm. Both modes restore
+the earlier queue recovery and threaded 2D renderer. The runtime also
+binds internal function calls locally at link time to reduce dispatch
+overhead. There is no measured device speedup yet.
+
+The [host tests](validation/v0.2.5/host-tests.txt) cover both modes.
+A separate host harness exercised the SDL2 callback with synthetic stereo
+input, buffer wrap and short reads. It compared Natural to direct copy and
+Classic to the 0.2.3 algorithm. The [package checks](validation/v0.2.5/packaging-checks.json)
+track the signed build. Actual listening and sustained play on Android
+remain unverified.
+
+## Android 0.2.4 test build
+
+The long session on a Razr Fold logged 112 short audio pulls, 82 refills
+and 7,156 skipped draws. In the first and last 60 active samples the
+median emulation cost rose from 14.02 to 18.79 ms per frame. Presentation
+took 0.52 and 0.58 ms respectively. The DS frame budget is about 16.7 ms.
+The log cannot distinguish temperature limits from a busier game scene.
+
+This build draws the native 2D scanlines inline to reduce worker wakeups.
+The 3D renderer stays threaded. On the observed 32,728 Hz device, the audio
+pacing target stays at 8,192 stereo frames (~250 ms) after a stall. A short
+pull now requires 4,096 frames (~125 ms) to resume. A deliberate pause or
+load still uses the full starting reserve. The game skips a draw only below
+two device pulls and never skips more than two consecutive draws.
+
+When the queue is low, the stereo overlap algorithm can extend a block
+earlier and by a larger amount. One DS frame of audio can cover an isolated
+1,024-frame request. Sustained stretching can sound repetitive, and a
+complete stop in audio production can still cause a gap.
+
+### Checks and limitations
+
+The [host checks](validation/v0.2.4/host-tests.txt) include stereo ring wrap,
+short inputs, alternating 41 and 50 FPS production, controls, rendering and
+slot 1 state restoration. See [package checks](validation/v0.2.4/packaging-checks.json)
+for the signed test build and its source revision.
+
+A separate queue simulation used the same 241 active samples (playing,
+above 30 FPS), each modeled as five seconds of constant production at the
+reported rate. With synthetic stereo audio and regular 1,024-frame pulls,
+the previous policy had 43 short pulls and this version had zero. This
+model omits irregular callback timing, pauses, within-window stalls and
+device heat. It cannot predict how the game will sound on a phone.
+
+For a physical test, install over the existing app, play for at least
+25 minutes and use **Menu → Export runtime log** before restarting.
+Android 10 and newer can report changes in thermal severity, sampled
+every 15 seconds while the activity is resumed. Only the last 128 changes
+are kept in memory. They are appended to manual runtime log exports only.
+The values describe Android's thermal status, not degrees. Remove device
+identifiers and paths before posting any excerpts publicly.
+
 ## Android 0.2.3
 
 At deployment, the upper and lower panels pulsed in opposite directions.

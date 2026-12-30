@@ -1,5 +1,10 @@
 #pragma once
 #include <cstdint>
+#include <atomic>
+
+// The menu and the SDL callback run on different threads. Keep the option
+// independent of the queue, which is reset during pauses and quick loads.
+inline std::atomic<bool> bpop_classic_audio{true};
 #include <algorithm>
 
 // Local waveform overlap for the Android SDL stereo callback. When the
@@ -10,6 +15,12 @@ struct BpopStretch {
     uint32_t credit = 0;
     uint32_t process(const int16_t* ring, uint32_t capacity, uint32_t pos,
                      uint32_t count, int16_t* out, uint32_t frames) {
+        // Returning zero selects the normal, unmodified stereo copy in
+        // audio_callback. Natural never fabricates waveform repetitions.
+        if (!bpop_classic_audio.load(std::memory_order_relaxed)) {
+            credit = 0;
+            return 0;
+        }
         if (frames < 512 || frames > 2048 || count >= 6656 || count < frames * 3 / 4) {
             credit = 0;
             return 0;

@@ -4,21 +4,21 @@
 
 <h1 align="center">Battles of Prince of Persia</h1>
 <p align="center"><strong>An unofficial Android port of the Nintendo DS turn-based strategy game</strong></p>
-<p align="center">v0.2.3.1 &nbsp; · &nbsp; Android 9+ &nbsp; · &nbsp; ARM64 &nbsp; · &nbsp; Offline &nbsp; · &nbsp; Phones and foldables</p>
+<p align="center">v0.2.7 &nbsp; · &nbsp; Android 9+ &nbsp; · &nbsp; ARM64 &nbsp; · &nbsp; Offline &nbsp; · &nbsp; Phones and foldables</p>
 
 <p align="center">
   <a href="https://github.com/finalfade1/battles-of-prince-of-persia-android/releases"><img src="https://raw.githubusercontent.com/finalfade1/battles-of-prince-of-persia-android/apk-stats/downloads.svg" height="26" alt="APK downloads across public releases"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/finalfade1/battles-of-prince-of-persia-android/releases/download/v0.2.3.1/Battles_of_Prince_of_Persia_v0.2.3.1.apk"><img src="docs/download.svg" alt="Download the Android APK, 30.2 MB" width="238"></a>
+  <a href="https://github.com/finalfade1/battles-of-prince-of-persia-android/releases/download/v0.2.7/Battles_of_Prince_of_Persia_v0.2.7.apk"><img src="docs/download.svg" alt="Download the Android APK, 30.3 MB" width="238"></a>
   &nbsp;
   <a href="https://ko-fi.com/finalfade1"><img src="docs/coffee.svg" alt="Buy FinalFade1 a coffee on Ko-fi" width="184"></a>
 </p>
 <p align="center"><strong>Bring your own legally obtained European AB2P .nds file.</strong><br>
 The APK includes translated game code and cover art. You need the matching ROM to play.</p>
 <p align="center">
-  <a href="https://github.com/finalfade1/battles-of-prince-of-persia-android/releases/tag/v0.2.3.1">Release notes</a> &nbsp; · &nbsp;
+  <a href="https://github.com/finalfade1/battles-of-prince-of-persia-android/releases/tag/v0.2.7">Release notes</a> &nbsp; · &nbsp;
   <a href="CONTROLS.md">Touch guide</a> &nbsp; · &nbsp;
   <a href="docs/BUILD.md">Build and verify</a> &nbsp; · &nbsp;
   <a href="https://github.com/finalfade1/battles-of-prince-of-persia-android/issues/new/choose">Report a bug</a>
@@ -28,11 +28,11 @@ Deploy your army, spend cards to give orders and choose when to attack. Drag a u
 
 [![Five screen sizes on an unfolded display, from Maximum bottom through Equal screens](docs/screen-sizes.png)](docs/screen-sizes.png)
 
-*Desktop layout preview at 2232 × 2484. Tap the image for a closer look. The five layouts introduced in v0.2.2 carry over to v0.2.3.*
+*Desktop layout preview at 2232 × 2484. Tap the image for a closer look. The five layouts introduced in v0.2.2 remain available.*
 
 ## Install and play
 
-1. Download [Battles_of_Prince_of_Persia_v0.2.3.1.apk](https://github.com/finalfade1/battles-of-prince-of-persia-android/releases/download/v0.2.3.1/Battles_of_Prince_of_Persia_v0.2.3.1.apk) on a 64-bit ARM Android phone or tablet.
+1. Download [Battles_of_Prince_of_Persia_v0.2.7.apk](https://github.com/finalfade1/battles-of-prince-of-persia-android/releases/download/v0.2.7/Battles_of_Prince_of_Persia_v0.2.7.apk) on a 64-bit ARM Android phone or tablet.
 2. Open the APK. If Android asks, allow installation from your browser or file manager. Choose **Install** or **Update**. **Keep your current installation** if you already play. Uninstalling can erase local saves.
 3. On first launch, tap **Import game file** and choose your extracted European `.nds` file. Leave **Use touch controls** checked and tap **Play**. Subsequent launches go straight into the game.
 
@@ -81,7 +81,13 @@ Your choice survives restarts, rotation and folding. In wide landscape, the batt
 
 ## Save your campaign
 
-**Menu → Quick save** overwrites slot 1. **Load quick save** restores that snapshot, even after restarting. Keep using the game's regular save too. It is stored separately and quick saves depend on a compatible runtime. The export option backs up the regular game save only. The app currently has no import option for that backup.
+**Menu → Quick save** overwrites slot 1. **Load quick save** restores that snapshot, even after restarting. Keep using the game's regular save too. It is stored separately and quick saves depend on a compatible runtime. Open **Menu → Save backups** to export or import a quick save or export the regular game save. See [Controls](CONTROLS.md) for details.
+
+## What changed in v0.2.7
+
+Battle animations can run more smoothly on ARM64 phones. The runtime reuses decoded instructions while checking their address, mode and current bytes. A Razr Fold tester reported a significant improvement. Performance varies by device and battle.
+
+Classic audio is the default. Your existing audio choice carries over. Install over your existing copy to retain app data. Use **Menu → Save backups** where available before updating.
 
 ## What changed in v0.2.3.1
 

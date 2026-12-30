@@ -26,6 +26,20 @@ int main() {
     }
     BpopStretch stretch{};
     const unsigned wrap = capacity - 300;
+    // Zero tells SDL to copy original stereo pairs without any splice.
+    assert(bpop_classic_audio.load());
+    bpop_classic_audio.store(false);
+    block.fill(123);
+    for(unsigned q=0; q<=12288; ++q) {
+        assert(stretch.process(samples.data(),capacity,wrap,q,block.data(),frames)==0);
+        assert(stretch.credit==0);
+    }
+    for(auto v : block) assert(v==123);
+    bpop_classic_audio.store(true);
+    stretch = {};
+    assert(bpop_classic_audio.load());
+    for(unsigned q : {547u,548u,767u,6656u,8192u})
+        assert(stretch.process(samples.data(),capacity,wrap,q,block.data(),frames)==0);
     assert(stretch.process(samples.data(),capacity,wrap,8192,block.data(),frames)==0);
     assert(stretch.process(samples.data(),capacity,wrap,256,block.data(),frames)==0);
     const auto used = stretch.process(samples.data(),capacity,wrap,4096,block.data(),frames);
@@ -57,6 +71,11 @@ int main() {
         assert(queued < capacity);
     }
     assert(starved == 0 && raw_starved > 0);
+    bpop_classic_audio.store(false);
+    stretch.credit=100;
+    assert(stretch.process(samples.data(),capacity,wrap,4096,block.data(),frames)==0);
+    assert(stretch.credit==0);
+    std::cout << "Natural bypass and Classic mode switching passed.\n";
     std::cout << "Stereo splice, ring wrap and refill bounds passed. Synthetic short pulls "
               << raw_starved << " unadjusted, " << starved << " adjusted." << std::endl;
 }

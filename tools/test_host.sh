@@ -17,6 +17,8 @@ if command -v java >/dev/null && java com.sun.tools.javac.Main -version >/dev/nu
     java com.sun.tools.javac.Main -encoding UTF-8 -d "$tmp" \
         android/java/org/finalfade/bpop/TouchHints.java tools/TouchHintsTest.java
     java -ea -cp "$tmp" org.finalfade.bpop.TouchHintsTest
+    java com.sun.tools.javac.Main -encoding UTF-8 -d "$tmp" android/java/org/finalfade/bpop/SaveTransfer.java tools/SaveTransferTest.java
+    java -ea -cp "$tmp" org.finalfade.bpop.SaveTransferTest
 else
     echo 'Skipping TouchHintsTest because the Java compiler is unavailable.' >&2
 fi

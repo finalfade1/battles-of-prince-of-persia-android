@@ -1,0 +1,10 @@
+{
+  "package": "org.finalfade.bpop",
+  "version": "0.2.7",
+  "version_code": 13,
+  "sha256": "84273bf141dd425340c459fe63ea2db3844f2d1d0f25e272daed5a98218786a7",
+  "runtime_sha256": "e04ba7606cda1e095d6d6301d442bb789da2f731bd4c8995c3822643ad236674",
+  "source_candidate": "a0e1903cd007c5c340ed17e65c90007896b390bd",
+  "runtime_build": 52638975979,
+  "signing_certificate_sha256": "a8f980486625a02885e0c0ea37aff56ae0bca776abdc730db9aa610cddd3159a"
+}
