@@ -1,0 +1,126 @@
+name: Publish verified Android v0.2.7
+on:
+  push:
+    branches: [release/official-027]
+    paths: ['.github/workflows/official027.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BASE: 8f9542d7565df303b1b68a50e1b14366c1540624
+      TESTED: a0e1903cd007c5c340ed17e65c90007896b390bd
+      APK: Battles_of_Prince_of_Persia_v0.2.7.apk
+      EXPECTED: 84273bf141dd425340c459fe63ea2db3844f2d1d0f25e272daed5a98218786a7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: runtime048
+          run-id: 52638975979
+          github-token: ${{ github.token }}
+          path: runtime
+      - name: Check package, signing identity and runtime
+        run: |
+          set -eu
+          echo 'e04ba7606cda1e095d6d6301d442bb789da2f731bd4c8995c3822643ad236674  runtime/libmain.so' | sha256sum -c -
+          /usr/bin/python3 - <<'PY'
+          import base64, os, pathlib, zlib
+          P=pathlib.Path
+          pieces=b''.join(base64.b64decode(p.read_text()) for p in sorted(P('stage').glob('part*.b64')))
+          c=zlib.compressobj(6,zlib.DEFLATED,-15)
+          data=c.compress(P('runtime/libmain.so').read_bytes())+c.flush()
+          P(os.environ['APK']).write_bytes(pieces[:146047]+data+pieces[146047:])
+          PY
+          echo "$EXPECTED  $APK" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/apksigner" verify --verbose --print-certs "$APK" | tee signature.txt
+          grep -F 'Signer #1 certificate SHA-256 digest: a8f980486625a02885e0c0ea37aff56ae0bca776abdc730db9aa610cddd3159a' signature.txt
+          "$bt/zipalign" -c -P 16 4 "$APK"
+          "$bt/aapt" dump badging "$APK" > package.txt
+          grep -F "package: name='org.finalfade.bpop' versionCode='13' versionName='0.2.7'" package.txt
+      - name: Prepare versioned source from tested commit
+        run: |
+          set -eu
+          test "$(git rev-parse origin/main)" = "$BASE"
+          ! git rev-parse --verify --quiet refs/tags/v0.2.7 || exit 1
+          git worktree add --detach clean "$BASE"
+          cd clean
+          git restore --staged --worktree --source="$TESTED" -- CONTROLS.md REVIEW.md android/java build.sh candidate native patches tools validation
+          sed -i 's/versionCode="9"/versionCode="13"/;s/versionName="0.2.3.1"/versionName="0.2.7"/' android/AndroidManifest.xml
+          grep 'versionCode="13" android:versionName="0.2.7"' android/AndroidManifest.xml
+          sed -i '1s/0\.2\.6/0.2.7/' CONTROLS.md
+          cat >> tools/unpack.sh <<'SH'
+
+          # Apply the same cache and compile switch as the verified ARM64 build.
+          here=vendor/ndsrecomp
+          if ! grep -q '^#define FF_DECODE_CACHE 1' "$here/runner/src/tier3.cpp"; then
+              patch --batch --fuzz=0 -d "$here" -p1 < candidate/decoder.patch
+              cp candidate/decode_cache.h "$here/runner/src/"
+              sed -i '1i#define FF_DECODE_CACHE 1' "$here/runner/src/tier3.cpp"
+          fi
+          SH
+          mkdir -p validation/v0.2.7
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,os
+          p=Path('README.md')
+          before,after=p.read_text().split('## What changed in v0.2.3.1',1)
+          before=before.replace('0.2.3.1','0.2.7').replace('30.2 MB','30.3 MB').replace('carry over to v0.2.3.', 'remain available.')
+          before=before.replace('The export option backs up the regular game save only. The app currently has no import option for that backup.', 'Open **Menu → Save backups** to export or import a quick save or export the regular game save. See [Controls](CONTROLS.md) for details.')
+          p.write_text(before+'''## What changed in v0.2.7
+
+          Battle animations can run more smoothly on ARM64 phones. The runtime reuses decoded instructions while checking their address, mode and current bytes. A Razr Fold tester reported a significant improvement. Performance varies by device and battle.
+
+          Classic audio is the default. Your existing audio choice carries over. Install over your existing copy to retain app data. Use **Menu → Save backups** where available before updating.
+
+          ## What changed in v0.2.3.1'''+after)
+          p=Path('docs/BUILD.md')
+          s=p.read_text().replace('v0.2.3','v0.2.7').replace('version code 8','version code 13').replace('30,229,987','30,320,075').replace('69cdb75d818ac6af3e5aa33820f322b360a0e38c9857940332e506465f16ce46',os.environ['EXPECTED']).replace('the 0.1.3 and 0.2.3 patches','the mobile patches and the 0.2.7 decode cache')
+          p.write_text(s)
+          Path('validation/v0.2.7/packaging-checks.json').write_text(json.dumps(dict(package='org.finalfade.bpop',version='0.2.7',version_code=13,sha256=os.environ['EXPECTED'],runtime_sha256='e04ba7606cda1e095d6d6301d442bb789da2f731bd4c8995c3822643ad236674',source_candidate=os.environ['TESTED'],runtime_build=52638975979,signing_certificate_sha256='a8f980486625a02885e0c0ea37aff56ae0bca776abdc730db9aa610cddd3159a'),indent=2)+'\n')
+          PY
+          git add README.md docs/BUILD.md CONTROLS.md android/AndroidManifest.xml tools/unpack.sh
+          git add -f validation/v0.2.7/packaging-checks.json
+          git diff --cached --stat
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Release v0.2.7 with the tested battle decoder cache, Classic audio and save backups'
+      - name: Run release tests
+        run: |
+          set -eu
+          cd clean
+          bash tools/unpack.sh
+          bash tools/unpack.sh
+          if ! ldconfig -p | grep 'libSDL2-2.0.so.0' >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y libsdl2-2.0-0; fi
+          bash tools/test_host.sh
+          bash tools/test_save.sh
+      - name: Publish and verify release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cat > notes.md <<'EOF'
+          ## Smoother battles on Android
+
+          This release reduces repeated CPU work during attacks. A Motorola Razr Fold tester reported a significant improvement with this runtime. Results vary by device and battle.
+
+          - Classic audio is the default. Your existing audio choice carries over.
+          - Use **Menu → Save backups** to back up your current position or transfer a quick save.
+          - The updated cards and hourglass icon stays in place.
+
+          Download **Battles_of_Prince_of_Persia_v0.2.7.apk** and choose **Update** over your current installation. Keep your existing app installed to preserve local saves. New players need their own matching European AB2P cartridge dump.
+
+          Android 9+ · ARM64 · version code 13
+          EOF
+          git -C clean tag v0.2.7
+          git -C clean push --atomic origin HEAD:refs/heads/main refs/tags/v0.2.7
+          gh release create v0.2.7 --verify-tag --latest --title "Battles of Prince of Persia v0.2.7 — Smoother battles" --notes-file notes.md "$APK" SHA256SUMS.txt
+          gh release download v0.2.7 --dir verify
+          (cd verify && sha256sum -c SHA256SUMS.txt && echo "$EXPECTED  $APK" | sha256sum -c -)
+          gh release view v0.2.7 --json url,assets,isDraft,isPrerelease
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = v0.2.7
