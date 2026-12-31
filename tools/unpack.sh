@@ -50,3 +50,9 @@ if ! grep -q 'render211::Report' "$runner/src/frontend.cpp"; then
     patch --batch --fuzz=0 -d "$runner" -p1 < render211/integrate.patch
 fi
 cp render211/{Render211,NdsScanlineSchedule,NdsScanlineFence}.h "$runner/vendor/melonds/"
+
+if ! grep -q 'native912.h' "$runner/src/tier3.cpp"; then
+    patch --batch --fuzz=0 -d "$runner/src" -p1 < arm912/native.patch
+fi
+cp arm912/native912.h "$runner/src/"
+sed -i 's/\[probe910\] v0.2.11 /[probe910] v0.2.12 arm912=targeted_t3_counts_pc_sampled /' "$runner/src/frontend.cpp"
