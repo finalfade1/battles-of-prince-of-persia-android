@@ -1,0 +1,714 @@
+--- a/vendor/melonds/GPU3D_Soft.h
++++ b/vendor/melonds/GPU3D_Soft.h
+@@ -21,6 +21,7 @@
+ #include "GPU.h"
+ #include "GPU3D.h"
+ #include "Platform.h"
++#include "NdsScanlineFence.h"
+ #include <thread>
+ #include <atomic>
+ 
+@@ -166,6 +167,28 @@
+             }
+         }
+ 
++        // Precompute the exact X-direction Z interpolation coefficient.
++        // Valid DS depths and raster positions fit comfortably in s64.
++        struct ZSpan
++        {
++            s32 base;
++            s32 origin;
++            s64 stride;
++            constexpr s32 At(s32 px) const
++            {
++                return base + ((stride * (static_cast<s64>(px) - origin)) >> 13);
++            }
++        };
++
++        constexpr ZSpan PrepareZSpan(s32 z0, s32 z1) const
++        {
++            static_assert(dir == 0, "prepared span is for X interpolation");
++            if (xdiff == 0 || z0 == z1) return {z0, x0, 0};
++            if (z0 < z1)
++                return {z0, x0, static_cast<s64>((z1-z0) >> 9) * xrecip_z};
++            return {z1, x1, -static_cast<s64>((z0-z1) >> 9) * xrecip_z};
++        }
++
+         constexpr s32 InterpolateZ(s32 z0, s32 z1, bool wbuffer) const
+         {
+             if (xdiff == 0 || z0 == z1) return z0;
+@@ -453,6 +476,10 @@
+     void SetupPolygonLeftEdge(RendererPolygon* rp, s32 y) const;
+     void SetupPolygonRightEdge(RendererPolygon* rp, s32 y) const;
+     void SetupPolygon(RendererPolygon* rp, Polygon* polygon) const;
++    template <bool (*Test)(s32,s32,u32)>
++    void RenderShadowMaskScanlineImpl(const GPU3D& gpu3d, RendererPolygon* rp, s32 y);
++    template <bool (*Test)(s32,s32,u32)>
++    void RenderPolygonScanlineImpl(const GPU& gpu, RendererPolygon* rp, s32 y);
+     void RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon* rp, s32 y);
+     void RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s32 y);
+     void RenderScanline(const GPU& gpu, s32 y, int npolys);
+@@ -504,9 +531,9 @@
+     std::atomic_bool RenderThreadRunning;
+     std::atomic_bool RenderThreadRendering;
+ 
+-    // Number of top-to-bottom scanlines complete in the current threaded
+-    // frame. This remains line-specific when 2D skips unused 3D scanlines.
+-    std::atomic_int RenderedScanlines {192};
++    // Publish finalized scanlines; wake only a consumer whose requested
++    // scanline is ready. Host-only state, outside guest serialization.
++    NdsScanlineFence ScanlineFence;
+ 
+     // Used by the main thread to tell the render thread to start rendering a frame
+     Platform::Semaphore* Sema_RenderStart;
+@@ -514,8 +541,6 @@
+     // Used by the render thread to tell the main thread that it's done rendering a frame
+     Platform::Semaphore* Sema_RenderDone;
+ 
+-    // Used to allow the main thread to read some scanlines
+-    // before (the 3D portion of) the entire frame is rasterized.
+-    Platform::Semaphore* Sema_ScanlineCount;
++    // Scanline readiness is handled by ScanlineFence.
+ };
+ }
+--- a/vendor/melonds/GPU3D_Soft.cpp
++++ b/vendor/melonds/GPU3D_Soft.cpp
+@@ -17,14 +17,15 @@
+ */
+ 
+ #include "GPU3D_Soft.h"
++#include "NdsScanlineSchedule.h"
++#include "NdsScanlineWaitTelemetry.h"
++#include "Render211.h"
+ 
+ #include <algorithm>
+ #include <stdio.h>
+ #include <string.h>
+ #include "NDS.h"
+ #include "GPU.h"
+-
+-#include "NdsScanlineWaitTelemetry.h"
+ 
+ namespace melonDS
+ {
+@@ -78,10 +79,7 @@
+         // "Don't do anything until you get the message."
+         Platform::Semaphore_Reset(Sema_RenderStart);
+ 
+-        // "This is the signal you'll send every time you finish drawing a line."
+-        // "I might need some of your scanlines before you finish the whole buffer,"
+-        // "so let me know as soon as you're done with each one."
+-        Platform::Semaphore_Reset(Sema_ScanlineCount);
++        // Scanline readiness is reset when the next frame is enabled.
+     }
+     else
+     {
+@@ -93,8 +91,7 @@
+ {
+     if (Threaded && Sema_RenderStart)
+     {
+-        RenderedScanlines.store(0, std::memory_order_release);
+-        Platform::Semaphore_Reset(Sema_ScanlineCount);
++        ScanlineFence.Reset();
+         Platform::Semaphore_Post(Sema_RenderStart);
+     }
+ }
+@@ -104,7 +101,7 @@
+ {
+     Sema_RenderStart = Platform::Semaphore_Create();
+     Sema_RenderDone = Platform::Semaphore_Create();
+-    Sema_ScanlineCount = Platform::Semaphore_Create();
++    // ScanlineFence owns its own readiness state.
+ 
+     RenderThreadRunning = false;
+     RenderThreadRendering = false;
+@@ -117,7 +114,7 @@
+ 
+     Platform::Semaphore_Free(Sema_RenderStart);
+     Platform::Semaphore_Free(Sema_RenderDone);
+-    Platform::Semaphore_Free(Sema_ScanlineCount);
++    // ScanlineFence is destroyed after joining the worker.
+ }
+ 
+ void SoftRenderer::Reset(GPU& gpu)
+@@ -718,6 +715,23 @@
+ 
+ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon* rp, s32 y)
+ {
++    const auto* polygon = rp->PolyData;
++    if (polygon->Attr & (1<<14))
++    {
++        if (polygon->WBuffer)
++            RenderShadowMaskScanlineImpl<DepthTest_Equal_W>(gpu3d, rp, y);
++        else
++            RenderShadowMaskScanlineImpl<DepthTest_Equal_Z>(gpu3d, rp, y);
++    }
++    else if (polygon->FacingView)
++        RenderShadowMaskScanlineImpl<DepthTest_LessThan_FrontFacing>(gpu3d, rp, y);
++    else
++        RenderShadowMaskScanlineImpl<DepthTest_LessThan>(gpu3d, rp, y);
++}
++
++template <bool (*Test)(s32,s32,u32)>
++void SoftRenderer::RenderShadowMaskScanlineImpl(const GPU3D& gpu3d, RendererPolygon* rp, s32 y)
++{
+     Polygon* polygon = rp->PolyData;
+ 
+     u32 polyattr = (polygon->Attr & 0x3F008000);
+@@ -726,13 +740,6 @@
+     u32 polyalpha = (polygon->Attr >> 16) & 0x1F;
+     bool wireframe = (polyalpha == 0);
+ 
+-    bool (*fnDepthTest)(s32 dstz, s32 z, u32 dstattr);
+-    if (polygon->Attr & (1<<14))
+-        fnDepthTest = polygon->WBuffer ? DepthTest_Equal_W : DepthTest_Equal_Z;
+-    else if (polygon->FacingView)
+-        fnDepthTest = DepthTest_LessThan_FrontFacing;
+-    else
+-        fnDepthTest = DepthTest_LessThan;
+ 
+     if (!PrevIsShadowMask)
+         memset(&StencilBuffer[MaxRenderWidth * (y&0x1)], 0, RenderWidth);
+@@ -853,6 +860,7 @@
+ 
+     s32 x = xstart;
+     Interpolator<0> interpX(xstart, xend+1, wl, wr);
++    const auto zspan = polygon->WBuffer ? Interpolator<0>::ZSpan{0, 0, 0} : interpX.PrepareZSpan(zl, zr);
+ 
+     if (x < 0) x = 0;
+     s32 xlimit;
+@@ -872,18 +880,23 @@
+     {
+         u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
+ 
+-        interpX.SetX(x);
+-
+-        s32 z = interpX.InterpolateZ(zl, zr, polygon->WBuffer);
++        s32 z;
++        if (polygon->WBuffer)
++        {
++            interpX.SetX(x);
++            z = interpX.InterpolateZ(zl, zr, true);
++        }
++        else
++            z = zspan.At(x);
+         u32 dstattr = AttrBuffer[pixeladdr];
+ 
+-        if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
++        if (!Test(DepthBuffer[pixeladdr], z, dstattr))
+             StencilBuffer[MaxRenderWidth*(y&0x1) + x] = 1;
+ 
+         if (dstattr & 0xF)
+         {
+             pixeladdr += BufferSize;
+-            if (!fnDepthTest(DepthBuffer[pixeladdr], z, AttrBuffer[pixeladdr]))
++            if (!Test(DepthBuffer[pixeladdr], z, AttrBuffer[pixeladdr]))
+                 StencilBuffer[MaxRenderWidth*(y&0x1) + x] |= 0x2;
+         }
+     }
+@@ -898,18 +911,23 @@
+     {
+         u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
+ 
+-        interpX.SetX(x);
+-
+-        s32 z = interpX.InterpolateZ(zl, zr, polygon->WBuffer);
++        s32 z;
++        if (polygon->WBuffer)
++        {
++            interpX.SetX(x);
++            z = interpX.InterpolateZ(zl, zr, true);
++        }
++        else
++            z = zspan.At(x);
+         u32 dstattr = AttrBuffer[pixeladdr];
+ 
+-        if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
++        if (!Test(DepthBuffer[pixeladdr], z, dstattr))
+             StencilBuffer[MaxRenderWidth*(y&0x1) + x] = 1;
+ 
+         if (dstattr & 0xF)
+         {
+             pixeladdr += BufferSize;
+-            if (!fnDepthTest(DepthBuffer[pixeladdr], z, AttrBuffer[pixeladdr]))
++            if (!Test(DepthBuffer[pixeladdr], z, AttrBuffer[pixeladdr]))
+                 StencilBuffer[MaxRenderWidth*(y&0x1) + x] |= 0x2;
+         }
+     }
+@@ -924,18 +942,23 @@
+     {
+         u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
+ 
+-        interpX.SetX(x);
+-
+-        s32 z = interpX.InterpolateZ(zl, zr, polygon->WBuffer);
++        s32 z;
++        if (polygon->WBuffer)
++        {
++            interpX.SetX(x);
++            z = interpX.InterpolateZ(zl, zr, true);
++        }
++        else
++            z = zspan.At(x);
+         u32 dstattr = AttrBuffer[pixeladdr];
+ 
+-        if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
++        if (!Test(DepthBuffer[pixeladdr], z, dstattr))
+             StencilBuffer[MaxRenderWidth*(y&0x1) + x] = 1;
+ 
+         if (dstattr & 0xF)
+         {
+             pixeladdr += BufferSize;
+-            if (!fnDepthTest(DepthBuffer[pixeladdr], z, AttrBuffer[pixeladdr]))
++            if (!Test(DepthBuffer[pixeladdr], z, AttrBuffer[pixeladdr]))
+                 StencilBuffer[MaxRenderWidth*(y&0x1) + x] |= 0x2;
+         }
+     }
+@@ -946,6 +969,23 @@
+ 
+ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s32 y)
+ {
++    const auto* polygon = rp->PolyData;
++    if (polygon->Attr & (1<<14))
++    {
++        if (polygon->WBuffer)
++            RenderPolygonScanlineImpl<DepthTest_Equal_W>(gpu, rp, y);
++        else
++            RenderPolygonScanlineImpl<DepthTest_Equal_Z>(gpu, rp, y);
++    }
++    else if (polygon->FacingView)
++        RenderPolygonScanlineImpl<DepthTest_LessThan_FrontFacing>(gpu, rp, y);
++    else
++        RenderPolygonScanlineImpl<DepthTest_LessThan>(gpu, rp, y);
++}
++
++template <bool (*Test)(s32,s32,u32)>
++void SoftRenderer::RenderPolygonScanlineImpl(const GPU& gpu, RendererPolygon* rp, s32 y)
++{
+     Polygon* polygon = rp->PolyData;
+ 
+     u32 polyattr = (polygon->Attr & 0x3F008000);
+@@ -954,13 +994,6 @@
+     u32 polyalpha = (polygon->Attr >> 16) & 0x1F;
+     bool wireframe = (polyalpha == 0);
+ 
+-    bool (*fnDepthTest)(s32 dstz, s32 z, u32 dstattr);
+-    if (polygon->Attr & (1<<14))
+-        fnDepthTest = polygon->WBuffer ? DepthTest_Equal_W : DepthTest_Equal_Z;
+-    else if (polygon->FacingView)
+-        fnDepthTest = DepthTest_LessThan_FrontFacing;
+-    else
+-        fnDepthTest = DepthTest_LessThan;
+ 
+     PrevIsShadowMask = false;
+ 
+@@ -1084,15 +1117,16 @@
+     s32 gl = interp_start->Interpolate(vlcur->FinalColor[1], vlnext->FinalColor[1]);
+     s32 bl = interp_start->Interpolate(vlcur->FinalColor[2], vlnext->FinalColor[2]);
+ 
+-    s32 sl = interp_start->Interpolate(vlcur->TexCoords[0], vlnext->TexCoords[0]);
+-    s32 tl = interp_start->Interpolate(vlcur->TexCoords[1], vlnext->TexCoords[1]);
++    const bool usesTexture = (gpu.GPU3D.RenderDispCnt & 1) && ((polygon->TexParam >> 26) & 7);
++    s32 sl = usesTexture ? interp_start->Interpolate(vlcur->TexCoords[0], vlnext->TexCoords[0]) : 0;
++    s32 tl = usesTexture ? interp_start->Interpolate(vlcur->TexCoords[1], vlnext->TexCoords[1]) : 0;
+ 
+     s32 rr = interp_end->Interpolate(vrcur->FinalColor[0], vrnext->FinalColor[0]);
+     s32 gr = interp_end->Interpolate(vrcur->FinalColor[1], vrnext->FinalColor[1]);
+     s32 br = interp_end->Interpolate(vrcur->FinalColor[2], vrnext->FinalColor[2]);
+ 
+-    s32 sr = interp_end->Interpolate(vrcur->TexCoords[0], vrnext->TexCoords[0]);
+-    s32 tr = interp_end->Interpolate(vrcur->TexCoords[1], vrnext->TexCoords[1]);
++    s32 sr = usesTexture ? interp_end->Interpolate(vrcur->TexCoords[0], vrnext->TexCoords[0]) : 0;
++    s32 tr = usesTexture ? interp_end->Interpolate(vrcur->TexCoords[1], vrnext->TexCoords[1]) : 0;
+ 
+     // in wireframe mode, there are special rules for equal Z (TODO)
+ 
+@@ -1103,6 +1137,7 @@
+ 
+     s32 x = xstart;
+     Interpolator<0> interpX(xstart, xend+1, wl, wr);
++    const auto zspan = polygon->WBuffer ? Interpolator<0>::ZSpan{0, 0, 0} : interpX.PrepareZSpan(zl, zr);
+ 
+     if (x < 0) x = 0;
+     s32 xlimit;
+@@ -1139,28 +1174,37 @@
+                 dstattr &= ~0xF; // quick way to prevent drawing the shadow under antialiased edges
+         }
+ 
+-        interpX.SetX(x);
+-
+-        s32 z = interpX.InterpolateZ(zl, zr, polygon->WBuffer);
++        s32 z;
++        if (polygon->WBuffer)
++        {
++            interpX.SetX(x);
++            z = interpX.InterpolateZ(zl, zr, true);
++        }
++        else
++            z = zspan.At(x);
+ 
+         // if depth test against the topmost pixel fails, test
+         // against the pixel underneath
+-        if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
++        if (!Test(DepthBuffer[pixeladdr], z, dstattr))
+         {
+             if (!(dstattr & 0xF) || pixeladdr >= BufferSize) continue;
+ 
+             pixeladdr += BufferSize;
+             dstattr = AttrBuffer[pixeladdr];
+-            if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
++            if (!Test(DepthBuffer[pixeladdr], z, dstattr))
+                 continue;
+         }
++
++        // W-buffer depth already needed the factor. In Z-buffer mode
++        // calculate it only for a fragment which passed depth.
++        if (!polygon->WBuffer) interpX.SetX(x);
+ 
+         u32 vr = interpX.Interpolate(rl, rr);
+         u32 vg = interpX.Interpolate(gl, gr);
+         u32 vb = interpX.Interpolate(bl, br);
+ 
+-        s16 s = interpX.Interpolate(sl, sr);
+-        s16 t = interpX.Interpolate(tl, tr);
++        s16 s = usesTexture ? interpX.Interpolate(sl, sr) : 0;
++        s16 t = usesTexture ? interpX.Interpolate(tl, tr) : 0;
+ 
+         u32 color = RenderPixel(gpu, polygon, vr>>3, vg>>3, vb>>3, s, t);
+         u8 alpha = color >> 24;
+@@ -1217,6 +1261,35 @@
+     if (xlimit > RenderWidth) xlimit = RenderWidth;
+ 
+     if (wireframe && !edge) x = std::max(x, xlimit);
++    else if (!edge && !polygon->WBuffer && !polygon->IsShadow && !usesTexture &&
++             ((polygon->Attr >> 4) & 3) != 2 && polyalpha == 31 &&
++             gpu.GPU3D.RenderAlphaRef < 31)
++    {
++        // Untextured opaque interior: no toon/highlight, stencil, alpha blend,
++        // alpha rejection or edge AA update is possible for this span.
++        // Keep original depth test and hidden-layer behavior, including when
++        // a prior polygon left an antialiased top pixel.  Preserve u8 narrowing
++        // exactly as at the original RenderPixel call boundary.
++        for (; x < xlimit; x++)
++        {
++            u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
++            const s32 z = zspan.At(x);
++            const u32 dstattr = AttrBuffer[pixeladdr];
++            if (!Test(DepthBuffer[pixeladdr], z, dstattr))
++            {
++                if (!(dstattr & 0xF) || pixeladdr >= BufferSize) continue;
++                pixeladdr += BufferSize;
++                if (!Test(DepthBuffer[pixeladdr], z, AttrBuffer[pixeladdr])) continue;
++            }
++            interpX.SetX(x);
++            const u32 r = static_cast<u8>(static_cast<u32>(interpX.Interpolate(rl, rr)) >> 3);
++            const u32 g = static_cast<u8>(static_cast<u32>(interpX.Interpolate(gl, gr)) >> 3);
++            const u32 b = static_cast<u8>(static_cast<u32>(interpX.Interpolate(bl, br)) >> 3);
++            DepthBuffer[pixeladdr] = z;
++            ColorBuffer[pixeladdr] = r | (g << 8) | (b << 16) | (31u << 24);
++            AttrBuffer[pixeladdr] = polyattr;
++        }
++    }
+     else
+     for (; x < xlimit; x++)
+     {
+@@ -1235,28 +1308,37 @@
+                 dstattr &= ~0xF; // quick way to prevent drawing the shadow under antialiased edges
+         }
+ 
+-        interpX.SetX(x);
+-
+-        s32 z = interpX.InterpolateZ(zl, zr, polygon->WBuffer);
++        s32 z;
++        if (polygon->WBuffer)
++        {
++            interpX.SetX(x);
++            z = interpX.InterpolateZ(zl, zr, true);
++        }
++        else
++            z = zspan.At(x);
+ 
+         // if depth test against the topmost pixel fails, test
+         // against the pixel underneath
+-        if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
++        if (!Test(DepthBuffer[pixeladdr], z, dstattr))
+         {
+             if (!(dstattr & 0xF) || pixeladdr >= BufferSize) continue;
+ 
+             pixeladdr += BufferSize;
+             dstattr = AttrBuffer[pixeladdr];
+-            if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
++            if (!Test(DepthBuffer[pixeladdr], z, dstattr))
+                 continue;
+         }
++
++        // W-buffer depth already needed the factor. In Z-buffer mode
++        // calculate it only for a fragment which passed depth.
++        if (!polygon->WBuffer) interpX.SetX(x);
+ 
+         u32 vr = interpX.Interpolate(rl, rr);
+         u32 vg = interpX.Interpolate(gl, gr);
+         u32 vb = interpX.Interpolate(bl, br);
+ 
+-        s16 s = interpX.Interpolate(sl, sr);
+-        s16 t = interpX.Interpolate(tl, tr);
++        s16 s = usesTexture ? interpX.Interpolate(sl, sr) : 0;
++        s16 t = usesTexture ? interpX.Interpolate(tl, tr) : 0;
+ 
+         u32 color = RenderPixel(gpu, polygon, vr>>3, vg>>3, vb>>3, s, t);
+         u8 alpha = color >> 24;
+@@ -1327,28 +1409,37 @@
+                 dstattr &= ~0xF; // quick way to prevent drawing the shadow under antialiased edges
+         }
+ 
+-        interpX.SetX(x);
+-
+-        s32 z = interpX.InterpolateZ(zl, zr, polygon->WBuffer);
++        s32 z;
++        if (polygon->WBuffer)
++        {
++            interpX.SetX(x);
++            z = interpX.InterpolateZ(zl, zr, true);
++        }
++        else
++            z = zspan.At(x);
+ 
+         // if depth test against the topmost pixel fails, test
+         // against the pixel underneath
+-        if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
++        if (!Test(DepthBuffer[pixeladdr], z, dstattr))
+         {
+             if (!(dstattr & 0xF) || pixeladdr >= BufferSize) continue;
+ 
+             pixeladdr += BufferSize;
+             dstattr = AttrBuffer[pixeladdr];
+-            if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
++            if (!Test(DepthBuffer[pixeladdr], z, dstattr))
+                 continue;
+         }
++
++        // W-buffer depth already needed the factor. In Z-buffer mode
++        // calculate it only for a fragment which passed depth.
++        if (!polygon->WBuffer) interpX.SetX(x);
+ 
+         u32 vr = interpX.Interpolate(rl, rr);
+         u32 vg = interpX.Interpolate(gl, gr);
+         u32 vb = interpX.Interpolate(bl, br);
+ 
+-        s16 s = interpX.Interpolate(sl, sr);
+-        s16 t = interpX.Interpolate(tl, tr);
++        s16 s = usesTexture ? interpX.Interpolate(sl, sr) : 0;
++        s16 t = usesTexture ? interpX.Interpolate(tl, tr) : 0;
+ 
+         u32 color = RenderPixel(gpu, polygon, vr>>3, vg>>3, vb>>3, s, t);
+         u8 alpha = color >> 24;
+@@ -1720,24 +1811,45 @@
+ void SoftRenderer::RenderPolygons(const GPU& gpu, bool threaded, Polygon** polygons, int npolys)
+ {
+     int j = 0;
++    NdsScanlineSchedule schedule;
++    bool validSchedule = npolys >= 64;
+     for (int i = 0; i < npolys; i++)
+     {
+         if (polygons[i]->Degenerate) continue;
+-        SetupPolygon(&PolygonList[j++], polygons[i]);
+-    }
+-
+-    RenderScanline(gpu, 0, j);
++        SetupPolygon(&PolygonList[j], polygons[i]);
++        if (validSchedule)
++            validSchedule = schedule.add(static_cast<unsigned>(j),
++                                         polygons[i]->YTop, polygons[i]->YBottom);
++        ++j;
++    }
++
++    const bool indexed = validSchedule && schedule.prefer_indexed(j);
++    const auto renderLine = [&](s32 y) {
++        if (!indexed) {
++            RenderScanline(gpu, y, j);
++            return;
++        }
++        schedule.visit_line(static_cast<unsigned>(y), static_cast<unsigned>(j),
++            [&](unsigned i) {
++                RendererPolygon* rp = &PolygonList[i];
++                if (rp->PolyData->IsShadowMask)
++                    RenderShadowMaskScanline(gpu.GPU3D, rp, y);
++                else
++                    RenderPolygonScanline(gpu, rp, y);
++            });
++    };
++
++    renderLine(0);
+ 
+     for (s32 y = 1; y < 192; y++)
+     {
+-        RenderScanline(gpu, y, j);
++        renderLine(y);
+         ScanlineFinalPass(gpu.GPU3D, y-1);
+ 
+         if (threaded)
+         {
+-            // Notify the main thread that we're done with a scanline.
+-            RenderedScanlines.store(y, std::memory_order_release);
+-            Platform::Semaphore_Post(Sema_ScanlineCount);
++            // Row y-1 is finalized, so y rows are ready.
++            ScanlineFence.Publish(y);
+         }
+     }
+ 
+@@ -1745,9 +1857,8 @@
+ 
+     if (threaded)
+     {
+-        // If this renderer is threaded, notify the main thread that we're done with the frame.
+-        RenderedScanlines.store(192, std::memory_order_release);
+-        Platform::Semaphore_Post(Sema_ScanlineCount);
++        // Last row's final pass is complete.
++        ScanlineFence.Publish(192);
+     }
+ }
+ 
+@@ -1768,6 +1879,7 @@
+     bool texPalChanged = gpu.MakeVRAMFlat_TexPalCoherent(texPalDirty);
+ 
+     FrameIdentical = !(textureChanged || texPalChanged) && gpu.GPU3D.RenderFrameIdentical;
++    render211::current.submit(FrameIdentical,textureChanged,texPalChanged,gpu.GPU3D.RenderNumPolygons);
+ 
+     if (RenderThreadRunning.load(std::memory_order_relaxed))
+     {
+@@ -1805,8 +1917,7 @@
+         RenderThreadRendering = true;
+         if (FrameIdentical)
+         { // If no rendering is needed, just say we're done.
+-            RenderedScanlines.store(192, std::memory_order_release);
+-            Platform::Semaphore_Post(Sema_ScanlineCount, 192);
++            ScanlineFence.Publish(192);
+         }
+         else
+         {
+@@ -1829,16 +1940,8 @@
+     {
+         if (line < 192)
+         {
+-            // Earlier 3D scanlines may be unused by the 2D renderer. Check
+-            // actual progress so a stale token cannot release a later row.
+-            if (nds_scanline_wait_enabled && RenderedScanlines.load(std::memory_order_acquire) <= line) {
+-                NdsScanlineWaitScope attribution_wait;
+-                while (RenderedScanlines.load(std::memory_order_acquire) <= line)
+-                    Platform::Semaphore_Wait(Sema_ScanlineCount);
+-            } else {
+-                while (RenderedScanlines.load(std::memory_order_acquire) <= line)
+-                    Platform::Semaphore_Wait(Sema_ScanlineCount);
+-            }
++            // Wait for this specific finalized row, not accumulated tokens.
++            ScanlineFence.Wait(line+1);
+         }
+     }
+ 
+--- a/vendor/melonds/GPU3D.cpp
++++ b/vendor/melonds/GPU3D.cpp
+@@ -23,6 +23,7 @@
+ #include "GPU.h"
+ #include "FIFO.h"
+ #include "GPU3D_Soft.h"
++#include "Render211.h"
+ #include "Platform.h"
+ #include "GPU3D.h"
+ 
+@@ -2556,6 +2557,7 @@
+ 
+                 RenderNumPolygons = NumPolygons;
+                 RenderFrameIdentical = false;
++                render211::current.newList=true;
+             }
+             else
+             {
+@@ -2568,6 +2570,7 @@
+                     && memcmp(RenderEdgeTable, EdgeTable, 8*2) == 0
+                     && memcmp(RenderFogDensityTable + 1, FogDensityTable, 32) == 0
+                     && memcmp(RenderToonTable, ToonTable, 32*2) == 0;
++                render211::current.settings=!RenderFrameIdentical;
+             }
+ 
+             RenderDispCnt = DispCnt;
+--- a/src/frontend.cpp
++++ b/src/frontend.cpp
+@@ -33,6 +33,7 @@
+ #if defined(NDS_MOBILE_FRONTEND)
+ #include "mobile_audio.h"
+ #include "probe029.h"
++#include "../vendor/melonds/Render211.h"
+ #include "recovery.h"
+ #include "mobile_quicksave.h"
+ #include "mobile_stretch.h"
+@@ -2800,8 +2801,10 @@
+     }
+     uint64_t mobile_audio_log_start = SDL_GetPerformanceCounter();
+     probe029::Buffer trace029{};
++    render211::Report renderLog{};
++    std::fprintf(stderr,"[renderer] candidate=030 quiet_after_ms=2000 reasons_overlap=1 worker_totals_overlap=1\n");
+     melonDS::NdsScanlineWaitEnable(true);
+-    std::fprintf(stderr,"[probe910] v0.2.10 t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
++    std::fprintf(stderr,"[probe910] v0.2.11 t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
+     BpopRetry save_retry;
+     uint64_t retry_frame = 0, peak_ticks = 0, late = 0, over25 = 0, over32 = 0;
+     uint64_t mobile_log_frames = 0, mobile_log_emu = 0, mobile_log_present = 0;
+@@ -2922,7 +2925,11 @@
+                 }
+             }
+             if (bpop_mobile_paused()) {
+-                if (!mobile_was_paused) trace029.flush_pending(stderr,shown_frames);
++                if (!mobile_was_paused) {
++                    trace029.flush_pending(stderr,shown_frames);
++                    renderLog.flush(stderr,shown_frames);
++                    renderLog.reset();
++                }
+                 if (!mobile_was_paused) {
+                     bpop_mobile_cancel(); publish_keys();
+                     pause_audio(audio, true); clear_audio_queue(audio, audio_queue);
+@@ -3156,6 +3163,19 @@
+         SDL_Event event{};
+         while (SDL_PollEvent(&event)) {
+ #if defined(NDS_MOBILE_FRONTEND)
++            switch(event.type){
++                case SDL_FINGERDOWN: ++renderLog.fingers;renderLog.input();break;
++                case SDL_FINGERUP: if(renderLog.fingers)--renderLog.fingers;renderLog.input();break;
++                case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP:
++                    if(event.button.which!=SDL_TOUCH_MOUSEID){
++                        renderLog.mouse=event.type==SDL_MOUSEBUTTONDOWN;renderLog.input();
++                    }break;
++                case SDL_FINGERMOTION: case SDL_KEYDOWN: case SDL_KEYUP:
++                case SDL_CONTROLLERBUTTONDOWN: case SDL_CONTROLLERBUTTONUP:
++                case SDL_USEREVENT: renderLog.input();break;
++                case SDL_APP_WILLENTERBACKGROUND: case SDL_APP_DIDENTERFOREGROUND: renderLog.reset();break;
++                case SDL_WINDOWEVENT: if(event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)renderLog.reset();break;
++            }
+             if (bpop_mobile_event(event, presentation.renderers[0])) {
+                 publish_keys();
+                 continue;
+@@ -3903,6 +3923,7 @@
+         publish_input_debug();
+ 
+ #if defined(NDS_MOBILE_FRONTEND)
++        render211::current={};
+         const auto before029 = probe029::Snapshot::read();
+ #endif
+         const uint64_t phase0 = SDL_GetPerformanceCounter();
+@@ -4228,6 +4249,9 @@
+             nds_perf_governor_history_total();
+         const uint64_t counter = SDL_GetPerformanceCounter();
+ #if defined(NDS_MOBILE_FRONTEND)
++        renderLog.record(stderr,shown_frames,counter,frequency,frame_emu_ticks,before029,after029,
++            (keyboard_pressed|controller_pressed|stick_pressed|mouse_pressed|bpop_mobile_keys())!=0,
++            skip_mobile_present,current_underruns);
+         trace029.record(stderr,before029,after029,shown_frames,frame_emu_ticks,frequency,
+             phase_present_ticks-past029,frame_drain_ticks,mobile_audio.skipped(),current_underruns,
+             audio ? audio_queue_count(audio,audio_queue) : 0,mobile_audio_recovering,counter);
+@@ -4326,6 +4350,7 @@
+     const uint64_t top_hash = framebuffer_rgb_fnv(0);
+     const uint64_t bottom_hash = framebuffer_rgb_fnv(1);
+ #if defined(NDS_MOBILE_FRONTEND)
++    renderLog.flush(stderr,shown_frames);
+     trace029.report(stderr,shown_frames,frequency);
+     melonDS::NdsScanlineWaitEnable(false);
+ #endif

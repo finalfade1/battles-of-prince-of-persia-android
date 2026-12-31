@@ -45,3 +45,8 @@ if ! grep -q 'fast910.h' "$runner/src/tier3.cpp"; then
     patch --batch --fuzz=0 -d "$runner/src" -p1 < arm910/arm.patch
 fi
 cp arm910/{fast910,hot910}.h "$runner/src/"
+
+if ! grep -q 'render211::Report' "$runner/src/frontend.cpp"; then
+    patch --batch --fuzz=0 -d "$runner" -p1 < render211/integrate.patch
+fi
+cp render211/{Render211,NdsScanlineSchedule,NdsScanlineFence}.h "$runner/vendor/melonds/"
