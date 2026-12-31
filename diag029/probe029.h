@@ -2,13 +2,17 @@
 #include "mobile_attribution.h"
 #include "dispatch_timing.h"
 #include "gpu2d.h"
+#include "tier3.h"
+#include "hot910.h"
 
 namespace probe029 {
 struct Snapshot : NdsCoreAttributionSnapshot {
+    Tier3Stats stats{};
     uint64_t raster=0,wait=0;
     melonDS::Worker029 worker{};
     static Snapshot read(){
         Snapshot s;
+        s.stats=tier3_stats();
         nds_emu_profile(&s.emu);
         nds_gpu2d_snapshot029(s.fence2d_ns,s.raster,s.wait);
         s.fence3d=melonDS::NdsScanlineWaitSnapshot();
@@ -21,19 +25,22 @@ struct Row {
     uint64_t id,skips,empty;
     double emu,cpu,arm9,arm7,raster,wait2,wait3,work3,cpu3,present,drain;
     unsigned jobs,queue,recover;
+    double t3;
+    uint64_t insn,entries;
 };
 struct Buffer {
     NdsCoreAttributionWindow bands{};
+    arm910::Totals hot{};
     std::array<Row,64> slow{};
     unsigned used=0;
     uint64_t last=0;
     void flush(FILE* out){
         for(unsigned i=0;i<used;++i){
             const auto& r=slow[i];
-            std::fprintf(out,"[slow029] f=%llu emu=%.3f cpu=%.3f arm9_est=%.3f arm7_est=%.3f raster2_sum=%.3f wait2=%.3f wait3=%.3f work3=%.3f cpu3=%.3f jobs3=%u present=%.3f drain=%.3f q=%u recover=%u skips_total=%llu empty_total=%llu\n",
+            std::fprintf(out,"[slow029] f=%llu emu=%.3f cpu=%.3f arm9_est=%.3f arm7_est=%.3f raster2_sum=%.3f wait2=%.3f wait3=%.3f work3=%.3f cpu3=%.3f jobs3=%u present=%.3f drain=%.3f q=%u recover=%u skips_total=%llu empty_total=%llu t3_arm9_ms=%.4f t3_insn=%llu t3_entries=%llu\n",
                 (unsigned long long)r.id,r.emu,r.cpu,r.arm9,r.arm7,r.raster,r.wait2,r.wait3,
                 r.work3,r.cpu3,r.jobs,r.present,r.drain,r.queue,r.recover,
-                (unsigned long long)r.skips,(unsigned long long)r.empty);
+                (unsigned long long)r.skips,(unsigned long long)r.empty,r.t3,(unsigned long long)r.insn,(unsigned long long)r.entries);
         }
         used=0;
     }
@@ -41,6 +48,12 @@ struct Buffer {
                 uint64_t hz,uint64_t present,uint64_t drain,uint64_t skips,uint64_t empty,
                 unsigned queue,bool recovery,uint64_t now){
         bands.observe(a,b,ticks,hz);
+        constexpr auto tier=NDS_EMU_TIER3_ARM9;
+        const auto delta=[](uint64_t x,uint64_t y){return y>=x?y-x:0ull;};
+        const auto insn=delta(a.stats.instructions[0],b.stats.instructions[0]);
+        const auto entries=delta(a.stats.entries[0],b.stats.entries[0]);
+        const double t3=delta(a.emu.ticks[tier],b.emu.ticks[tier])*nds_dispatch_timing_ns_per_tick()/1e6;
+        hot.push(ticks>hz/20?2u:ticks>hz/40?1u:0u,insn,entries,t3);
         if(ticks>hz/40){
             NdsCoreAttributionGroup g{};
             const bool ok=g.observe(a,b,ticks);
@@ -54,12 +67,16 @@ struct Buffer {
                 arm(NDS_EMU_EXEC_ARM9,NDS_EMU_TIER3_ARM9),arm(NDS_EMU_EXEC_ARM7,NDS_EMU_TIER3_ARM7),
                 ms(a.raster,b.raster),ms(a.wait,b.wait),ok?(g.fence3d_ns+g.done3d_ns)/1e6:NAN,
                 ms(a.worker.wall,b.worker.wall),ms(a.worker.cpu,b.worker.cpu),
-                present*1000./hz,drain*1000./hz,unsigned(b.worker.jobs-a.worker.jobs),queue,unsigned(recovery)};
+                present*1000./hz,drain*1000./hz,unsigned(b.worker.jobs-a.worker.jobs),queue,unsigned(recovery),t3,insn,entries};
         }
         if(now-last>=hz){flush(out);last=now;}
     }
-    void report(FILE* out,uint64_t frame,uint64_t hz){
+    void flush_pending(FILE* out,uint64_t frame){
         flush(out);
+        hot.report(out,frame);
+    }
+    void report(FILE* out,uint64_t frame,uint64_t hz){
+        flush_pending(out,frame);
         bands.write(out,frame,hz,nds_dispatch_timing_ns_per_tick());
         bands.clear();
     }

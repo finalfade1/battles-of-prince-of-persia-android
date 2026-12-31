@@ -10,23 +10,42 @@ int main(){
     b.worker={5000000,3000000,1};
     b.emu.rounds=31; b.emu.sampled_rounds=1;
     FILE* f=tmpfile();assert(f);
-    for(unsigned i=0;i<70;i++)
+    b.stats.instructions[0]=3000;b.stats.entries[0]=2;
+    b.emu.ticks[NDS_EMU_TIER3_ARM9]=90000;
+    for(unsigned i=0;i<70;i++){
+        arm910::sampler.take(0x02000014u,i==0,true);
         buf.record(f,a,b,i,25000+i,1000000,300,200,11,2,547,true,0);
+    }
     assert(buf.used==5);
-    buf.flush(f);assert(!buf.used);
+    buf.flush_pending(f,69);assert(!buf.used);
     buf.report(f,69,1000000);
     rewind(f);
-    char line[4096];unsigned n=0;
+    char line[4096];unsigned n=0,h=0;
     while(fgets(line,sizeof line,f)){
         std::string s=line;
+        if(s.find("[arm910]")==0){
+            ++h;
+            if(s.find("band=le25 ")!=std::string::npos){
+                assert(s.find("insn=3000 entries=2 samples=1 direct=1")!=std::string::npos);
+                assert(s.find("region=02000000/T hits=1")!=std::string::npos);
+            }else{
+                assert(s.find("band=25to50 ")!=std::string::npos);
+                assert(s.find("region=02000000/A hits=69")!=std::string::npos);
+            }
+        }
         if(s.find("[slow029]")==0){
             ++n;
+            assert(s.find("t3_insn=3000 t3_entries=2")!=std::string::npos);
             assert(s.find("f="+std::to_string(n)+" ")!=std::string::npos);
             assert(s.find("cpu=7.000 ")!=std::string::npos);
             assert(s.find("wait2=2.000 wait3=1.000 work3=5.000 cpu3=3.000 jobs3=1")!=std::string::npos);
             assert(s.find("q=547 recover=1 skips_total=11 empty_total=2")!=std::string::npos);
         }
     }
-    assert(n==69);fclose(f);
+    assert(n==69 && h==2);
+    for(int i=0;i<1025;i++)arm910::sampler.take(0x02000004,false,false);
+    buf.record(f,a,b,70,50001,1000000,300,200,11,2,547,true,0);
+    assert(buf.hot.severe.samples==1024 && buf.hot.severe.lost==1 && !buf.hot.severe.mapped);
+    fclose(f);
     puts("029 cutoff, wait, worker, queue, buffer rollover and pause flush passed");
 }

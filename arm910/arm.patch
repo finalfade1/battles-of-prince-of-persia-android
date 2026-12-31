@@ -1,0 +1,67 @@
+--- a/tier3.cpp
++++ b/tier3.cpp
+@@ -27,6 +27,8 @@
+ #include "coverage_manifest.h"
+ #include "live_overlay.h"
+ #include "emu_profile.h"
++#include "fast910.h"
++#include "hot910.h"
+ 
+ using armv4t::CPUState;
+ using armv4t::Interpreter;
+@@ -407,7 +409,8 @@
+         // for its IRQ handler).
+         const uint32_t fetch_addr = pc & (thumb ? ~1u : ~3u);
+         const uint32_t fetch_size = thumb ? 2u : 4u;
+-        if (!bus_range_has_write_provenance(fetch_addr, fetch_size) &&
++        bool direct910;
++        if (!arm910::written(fetch_addr,fetch_size,direct910) &&
+             !(g_discover_static_misses && static_bios_pc(pc & ~1u))) {
+             // Hand the invalid/static target back to the scheduler so the
+             // normal dispatcher can resolve it or report a real miss. Never
+@@ -420,7 +423,15 @@
+         // recompiled-bank runtime_insn_fp hook: one bump per interpreted guest
+         // instruction, counted as it begins (committed to execute).
+         ++g_stats.instructions[g_nds_active == NDS_ARM7 ? 1 : 0];
+-        nds_note_insn_retired(g_nds_active);
++        if (g_nds_active==NDS_ARM9) {
++            // Mirror the generated banks' retirement hook, including armed events.
++            ++g_insn_count[NDS_ARM9];
++            if (g_insn_hook_armed) runtime_insn_slow();
++            if (--arm910::sampler.next==0)
++                arm910::sampler.take(fetch_addr,thumb,direct910);
++        } else {
++            nds_note_insn_retired(g_nds_active);
++        }
+         // beads-yjp.28: capture the code being interpreted, here rather than
+         // at coverage_note, because straight-line execution that falls through
+         // into the next page produces no coverage entry of its own and would
+@@ -430,7 +441,7 @@
+         // Current-PC fetch correction.  For a taken branch melonDS JumpTo
+         // replaces the source fetch with the target pipeline refill, so this
+         // is applied below only when the instruction does not branch.
+-        const uint32_t code_correction = runtime_code_cycles(pc & ~1u);
++        const uint32_t code_correction = arm910::cycles(pc & ~1u);
+ 
+ #if defined(FF_DECODE_CACHE) && FF_DECODE_CACHE
+         static thread_local ff048::DecodeCache cache;
+--- a/frontend.cpp
++++ b/frontend.cpp
+@@ -2801,7 +2801,7 @@
+     uint64_t mobile_audio_log_start = SDL_GetPerformanceCounter();
+     probe029::Buffer trace029{};
+     melonDS::NdsScanlineWaitEnable(true);
+-    std::fprintf(stderr,"[probe029] v0.2.9 time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
++    std::fprintf(stderr,"[probe910] v0.2.10 t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
+     BpopRetry save_retry;
+     uint64_t retry_frame = 0, peak_ticks = 0, late = 0, over25 = 0, over32 = 0;
+     uint64_t mobile_log_frames = 0, mobile_log_emu = 0, mobile_log_present = 0;
+@@ -2922,7 +2922,7 @@
+                 }
+             }
+             if (bpop_mobile_paused()) {
+-                if (!mobile_was_paused) trace029.flush(stderr);
++                if (!mobile_was_paused) trace029.flush_pending(stderr,shown_frames);
+                 if (!mobile_was_paused) {
+                     bpop_mobile_cancel(); publish_keys();
+                     pause_audio(audio, true); clear_audio_queue(audio, audio_queue);

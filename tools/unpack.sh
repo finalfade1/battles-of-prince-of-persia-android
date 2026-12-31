@@ -40,3 +40,8 @@ if ! grep -q 'probe029.h' "$runner/src/frontend.cpp"; then
 fi
 cp diag029/{mobile_attribution,probe029}.h "$runner/src/"
 cp diag029/NdsScanlineWaitTelemetry.h "$runner/vendor/melonds/"
+
+if ! grep -q 'fast910.h' "$runner/src/tier3.cpp"; then
+    patch --batch --fuzz=0 -d "$runner/src" -p1 < arm910/arm.patch
+fi
+cp arm910/{fast910,hot910}.h "$runner/src/"
