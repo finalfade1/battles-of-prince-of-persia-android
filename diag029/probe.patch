@@ -1,0 +1,178 @@
+--- a/vendor/melonds/GPU3D_Soft.cpp
++++ b/vendor/melonds/GPU3D_Soft.cpp
+@@ -23,6 +23,8 @@
+ #include <string.h>
+ #include "NDS.h"
+ #include "GPU.h"
++
++#include "NdsScanlineWaitTelemetry.h"
+ 
+ namespace melonDS
+ {
+@@ -1751,8 +1753,10 @@
+ 
+ void SoftRenderer::VCount144(GPU& gpu)
+ {
+-    if (RenderThreadRunning.load(std::memory_order_relaxed) && !gpu.GPU3D.AbortFrame)
++    if (RenderThreadRunning.load(std::memory_order_relaxed) && !gpu.GPU3D.AbortFrame) {
++        NdsScanlineWaitScope attribution_done(true);
+         Platform::Semaphore_Wait(Sema_RenderDone);
++    }
+ }
+ 
+ void SoftRenderer::RenderFrame(GPU& gpu)
+@@ -1797,6 +1801,7 @@
+         // if they do so while the render thread is busy here,
+         // the ensuing race conditions may cause a crash
+         // (since some of the GPU state includes pointers).
++        const auto worker029 = Worker029::start();
+         RenderThreadRendering = true;
+         if (FrameIdentical)
+         { // If no rendering is needed, just say we're done.
+@@ -1809,6 +1814,7 @@
+             RenderPolygons(gpu, true, &gpu.GPU3D.RenderPolygonRAM[0], gpu.GPU3D.RenderNumPolygons);
+         }
+ 
++        worker029.finish();
+         // Tell the main thread that we're done rendering
+         // and that it's safe to access the GPU state again.
+         Platform::Semaphore_Post(Sema_RenderDone);
+@@ -1825,8 +1831,14 @@
+         {
+             // Earlier 3D scanlines may be unused by the 2D renderer. Check
+             // actual progress so a stale token cannot release a later row.
+-            while (RenderedScanlines.load(std::memory_order_acquire) <= line)
+-                Platform::Semaphore_Wait(Sema_ScanlineCount);
++            if (nds_scanline_wait_enabled && RenderedScanlines.load(std::memory_order_acquire) <= line) {
++                NdsScanlineWaitScope attribution_wait;
++                while (RenderedScanlines.load(std::memory_order_acquire) <= line)
++                    Platform::Semaphore_Wait(Sema_ScanlineCount);
++            } else {
++                while (RenderedScanlines.load(std::memory_order_acquire) <= line)
++                    Platform::Semaphore_Wait(Sema_ScanlineCount);
++            }
+         }
+     }
+ 
+--- a/src/gpu2d.h
++++ b/src/gpu2d.h
+@@ -257,5 +257,6 @@
+     // above native.
+     uint64_t adaptive_fallback_frames[NDS_GPU2D_ADAPTIVE_FALLBACK_COUNT];
+ };
++void nds_gpu2d_snapshot029(uint64_t& total,uint64_t& raster,uint64_t& blocked);
+ void nds_gpu2d_profile(NdsGpu2dProfile* out);
+ void nds_gpu2d_profile_reset();
+--- a/src/gpu2d.cpp
++++ b/src/gpu2d.cpp
+@@ -1805,7 +1805,7 @@
+ uint64_t g_inline_lines = 0;
+ uint64_t g_fence_drains[NDS_GPU2D_FENCE_CAUSE_COUNT] = {};
+ uint64_t g_fenced_lines[NDS_GPU2D_FENCE_CAUSE_COUNT] = {};
+-uint64_t g_fence_wait_ns = 0;
++uint64_t g_fence_wait_ns = 0, g_blocked029 = 0;
+ uint64_t g_fence_helped_lines = 0;
+ uint64_t g_staged_captures = 0;
+ // Banks holding a staged, not-yet-applied capture write.
+@@ -1945,12 +1945,15 @@
+         ++g_fence_helped_lines;
+         pool->done.fetch_add(1, std::memory_order_acq_rel);
+     }
++    const auto block029 = std::chrono::steady_clock::now();
+     while (pool->done.load(std::memory_order_acquire) < target) {
+         std::unique_lock<std::mutex> lock(pool->m);
+         if (pool->done.load(std::memory_order_acquire) >= target) break;
+         pool->done_cv.wait_for(lock, std::chrono::microseconds(200));
+     }
+-    g_fence_wait_ns += ns_since(wait_start, std::chrono::steady_clock::now());
++    const auto stop029 = std::chrono::steady_clock::now();
++    g_fence_wait_ns += ns_since(wait_start, stop029);
++    g_blocked029 += ns_since(block029,stop029);
+     nds_gpu2d_jobs_outstanding.store(0u, std::memory_order_relaxed);
+     apply_staged_range(target);
+     for (auto& sc : pool->scratch) merge_scratch(*sc);
+@@ -3039,6 +3042,10 @@
+     ++g_hd_presented;
+     return true;
+ }
++void nds_gpu2d_snapshot029(uint64_t& total,uint64_t& raster,uint64_t& blocked) {
++    total=g_fence_wait_ns; raster=g_render_ns; blocked=g_blocked029;
++}
++
+ void nds_gpu2d_profile(NdsGpu2dProfile* out) {
+     drain_pool(NDS_GPU2D_FENCE_PRESENT);
+     if (!out) return;
+--- a/src/frontend.cpp
++++ b/src/frontend.cpp
+@@ -32,6 +32,7 @@
+ #include "title_patches.h"
+ #if defined(NDS_MOBILE_FRONTEND)
+ #include "mobile_audio.h"
++#include "probe029.h"
+ #include "recovery.h"
+ #include "mobile_quicksave.h"
+ #include "mobile_stretch.h"
+@@ -2798,6 +2799,9 @@
+         audio_pace_floor = audio_start_threshold;
+     }
+     uint64_t mobile_audio_log_start = SDL_GetPerformanceCounter();
++    probe029::Buffer trace029{};
++    melonDS::NdsScanlineWaitEnable(true);
++    std::fprintf(stderr,"[probe029] v0.2.9 time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
+     BpopRetry save_retry;
+     uint64_t retry_frame = 0, peak_ticks = 0, late = 0, over25 = 0, over32 = 0;
+     uint64_t mobile_log_frames = 0, mobile_log_emu = 0, mobile_log_present = 0;
+@@ -2918,6 +2922,7 @@
+                 }
+             }
+             if (bpop_mobile_paused()) {
++                if (!mobile_was_paused) trace029.flush(stderr);
+                 if (!mobile_was_paused) {
+                     bpop_mobile_cancel(); publish_keys();
+                     pause_audio(audio, true); clear_audio_queue(audio, audio_queue);
+@@ -3897,6 +3902,9 @@
+         }
+         publish_input_debug();
+ 
++#if defined(NDS_MOBILE_FRONTEND)
++        const auto before029 = probe029::Snapshot::read();
++#endif
+         const uint64_t phase0 = SDL_GetPerformanceCounter();
+         const uint64_t now = scheduler_system_timestamp();
+         const uint64_t next_frame =
+@@ -3932,6 +3940,10 @@
+             if (frame_emu_ticks * 1000u > frequency * 32u)
+                 ++slow_frames_32ms;
+         }
++#if defined(NDS_MOBILE_FRONTEND)
++        const auto after029 = probe029::Snapshot::read();
++        const auto past029 = phase_present_ticks;
++#endif
+ #if defined(NDS_HAVE_COMPUTE_RENDERER)
+         if (nds_gpu3d_compute_runtime_failed()) {
+             compute_failed = true;
+@@ -4216,7 +4228,11 @@
+             nds_perf_governor_history_total();
+         const uint64_t counter = SDL_GetPerformanceCounter();
+ #if defined(NDS_MOBILE_FRONTEND)
++        trace029.record(stderr,before029,after029,shown_frames,frame_emu_ticks,frequency,
++            phase_present_ticks-past029,frame_drain_ticks,mobile_audio.skipped(),current_underruns,
++            audio ? audio_queue_count(audio,audio_queue) : 0,mobile_audio_recovering,counter);
+         if (bpop_mobile_active() && counter - mobile_audio_log_start >= frequency * 5u) {
++            trace029.report(stderr,shown_frames,frequency);
+             const double elapsed = static_cast<double>(counter - mobile_audio_log_start) / frequency;
+             const uint64_t frames = shown_frames - mobile_log_frames;
+             std::fprintf(stderr,
+@@ -4309,7 +4325,12 @@
+         static_cast<double>(frequency);
+     const uint64_t top_hash = framebuffer_rgb_fnv(0);
+     const uint64_t bottom_hash = framebuffer_rgb_fnv(1);
++#if defined(NDS_MOBILE_FRONTEND)
++    trace029.report(stderr,shown_frames,frequency);
++    melonDS::NdsScanlineWaitEnable(false);
++#endif
+     if (audio) pause_audio(audio, true);
++
+     const uint64_t audio_underruns =
+         audio_queue.underruns.load(std::memory_order_relaxed);
+     // close_audio() clears the handle (SDL2 zeroes the device id, SDL3 nulls

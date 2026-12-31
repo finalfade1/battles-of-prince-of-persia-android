@@ -33,3 +33,10 @@ if ! grep -q 'BpopRetry save_retry' "$here/runner/src/frontend.cpp"; then
     patch --batch --fuzz=0 -d "$here" -p1 < candidate/recovery.patch
 fi
 cp candidate/{decode_cache,recovery}.h "$here/runner/src/"
+
+runner="$here/runner"
+if ! grep -q 'probe029.h' "$runner/src/frontend.cpp"; then
+    patch --batch --fuzz=0 -d "$runner" -p1 < diag029/probe.patch
+fi
+cp diag029/{mobile_attribution,probe029}.h "$runner/src/"
+cp diag029/NdsScanlineWaitTelemetry.h "$runner/vendor/melonds/"
