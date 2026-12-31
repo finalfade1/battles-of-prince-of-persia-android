@@ -27,6 +27,8 @@ struct Row {
     unsigned jobs,queue,recover;
     double t3;
     uint64_t insn,entries;
+    unsigned quiet;
+    uint64_t fast,miss;
 };
 struct Buffer {
     NdsCoreAttributionWindow bands{};
@@ -37,23 +39,26 @@ struct Buffer {
     void flush(FILE* out){
         for(unsigned i=0;i<used;++i){
             const auto& r=slow[i];
-            std::fprintf(out,"[slow029] f=%llu emu=%.3f cpu=%.3f arm9_est=%.3f arm7_est=%.3f raster2_sum=%.3f wait2=%.3f wait3=%.3f work3=%.3f cpu3=%.3f jobs3=%u present=%.3f drain=%.3f q=%u recover=%u skips_total=%llu empty_total=%llu t3_arm9_ms=%.4f t3_insn=%llu t3_entries=%llu\n",
+            std::fprintf(out,"[slow029] f=%llu emu=%.3f cpu=%.3f arm9_est=%.3f arm7_est=%.3f raster2_sum=%.3f wait2=%.3f wait3=%.3f work3=%.3f cpu3=%.3f jobs3=%u present=%.3f drain=%.3f q=%u recover=%u skips_total=%llu empty_total=%llu t3_arm9_ms=%.4f t3_insn=%llu t3_entries=%llu quiet=%u fast913=%llu fallback913=%llu\n",
                 (unsigned long long)r.id,r.emu,r.cpu,r.arm9,r.arm7,r.raster,r.wait2,r.wait3,
                 r.work3,r.cpu3,r.jobs,r.present,r.drain,r.queue,r.recover,
-                (unsigned long long)r.skips,(unsigned long long)r.empty,r.t3,(unsigned long long)r.insn,(unsigned long long)r.entries);
+                (unsigned long long)r.skips,(unsigned long long)r.empty,r.t3,(unsigned long long)r.insn,(unsigned long long)r.entries,r.quiet,(unsigned long long)r.fast,(unsigned long long)r.miss);
         }
         used=0;
     }
     void record(FILE* out,const Snapshot& a,const Snapshot& b,uint64_t frame,uint64_t ticks,
                 uint64_t hz,uint64_t present,uint64_t drain,uint64_t skips,uint64_t empty,
-                unsigned queue,bool recovery,uint64_t now){
+                unsigned queue,bool recovery,uint64_t now,bool quiet=false){
         bands.observe(a,b,ticks,hz);
         constexpr auto tier=NDS_EMU_TIER3_ARM9;
         const auto delta=[](uint64_t x,uint64_t y){return y>=x?y-x:0ull;};
         const auto insn=delta(a.stats.instructions[0],b.stats.instructions[0]);
         const auto entries=delta(a.stats.entries[0],b.stats.entries[0]);
         const double t3=delta(a.emu.ticks[tier],b.emu.ticks[tier])*nds_dispatch_timing_ns_per_tick()/1e6;
-        hot.push(ticks>hz/20?2u:ticks>hz/40?1u:0u,insn,entries,t3);
+        uint64_t fast=0,miss=0;
+        if(ticks>hz/40) for(const auto& c:arm910::sampler.counts)
+            for(unsigned j=0;j<arm912::Outside;++j) (j<arm912::Other?fast:miss)+=c.path[j];
+        hot.push(ticks>hz/20?2u:ticks>hz*32/1000?3u:ticks>hz/40?1u:0u,insn,entries,t3);
         if(ticks>hz/40){
             NdsCoreAttributionGroup g{};
             const bool ok=g.observe(a,b,ticks);
@@ -67,7 +72,7 @@ struct Buffer {
                 arm(NDS_EMU_EXEC_ARM9,NDS_EMU_TIER3_ARM9),arm(NDS_EMU_EXEC_ARM7,NDS_EMU_TIER3_ARM7),
                 ms(a.raster,b.raster),ms(a.wait,b.wait),ok?(g.fence3d_ns+g.done3d_ns)/1e6:NAN,
                 ms(a.worker.wall,b.worker.wall),ms(a.worker.cpu,b.worker.cpu),
-                present*1000./hz,drain*1000./hz,unsigned(b.worker.jobs-a.worker.jobs),queue,unsigned(recovery),t3,insn,entries};
+                present*1000./hz,drain*1000./hz,unsigned(b.worker.jobs-a.worker.jobs),queue,unsigned(recovery),t3,insn,entries,unsigned(quiet),fast,miss};
         }
         if(now-last>=hz){flush(out);last=now;}
     }

@@ -13,8 +13,10 @@ int main(){
     b.stats.instructions[0]=3000;b.stats.entries[0]=2;
     b.emu.ticks[NDS_EMU_TIER3_ARM9]=90000;
     for(unsigned i=0;i<70;i++){
+        arm910::sampler.counts[4].path[arm912::Store]=i;
+        arm910::sampler.counts[5].path[arm912::Address]=1;
         arm910::sampler.take(0x02000014u,i==0,true);
-        buf.record(f,a,b,i,25000+i,1000000,300,200,11,2,547,true,0);
+        buf.record(f,a,b,i,25000+i,1000000,300,200,11,2,547,true,0,i%2);
     }
     assert(buf.used==5);
     buf.flush_pending(f,69);assert(!buf.used);
@@ -29,7 +31,7 @@ int main(){
                 assert(s.find("insn=3000 entries=2 samples=1 direct=1")!=std::string::npos);
                 assert(s.find("region=02000000/T hits=1")!=std::string::npos);
             }else{
-                assert(s.find("band=25to50 ")!=std::string::npos);
+                assert(s.find("band=25to32 ")!=std::string::npos);
                 assert(s.find("region=02000000/A hits=69")!=std::string::npos);
             }
         }
@@ -37,6 +39,7 @@ int main(){
             ++n;
             assert(s.find("t3_insn=3000 t3_entries=2")!=std::string::npos);
             assert(s.find("f="+std::to_string(n)+" ")!=std::string::npos);
+            assert(s.find("quiet="+std::to_string(n%2)+" fast913="+std::to_string(n)+" fallback913=1")!=std::string::npos);
             assert(s.find("cpu=7.000 ")!=std::string::npos);
             assert(s.find("wait2=2.000 wait3=1.000 work3=5.000 cpu3=3.000 jobs3=1")!=std::string::npos);
             assert(s.find("q=547 recover=1 skips_total=11 empty_total=2")!=std::string::npos);

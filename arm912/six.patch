@@ -1,0 +1,35 @@
+--- a/frontend.cpp
++++ b/frontend.cpp
+@@ -2804,7 +2804,7 @@
+     render211::Report renderLog{};
+     std::fprintf(stderr,"[renderer] candidate=030 quiet_after_ms=2000 reasons_overlap=1 worker_totals_overlap=1\n");
+     melonDS::NdsScanlineWaitEnable(true);
+-    std::fprintf(stderr,"[probe910] v0.2.12 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
++    std::fprintf(stderr,"[probe910] v0.2.13 regions=6 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
+     BpopRetry save_retry;
+     uint64_t retry_frame = 0, peak_ticks = 0, late = 0, over25 = 0, over32 = 0;
+     uint64_t mobile_log_frames = 0, mobile_log_emu = 0, mobile_log_present = 0;
+@@ -4254,7 +4254,7 @@
+             skip_mobile_present,current_underruns);
+         trace029.record(stderr,before029,after029,shown_frames,frame_emu_ticks,frequency,
+             phase_present_ticks-past029,frame_drain_ticks,mobile_audio.skipped(),current_underruns,
+-            audio ? audio_queue_count(audio,audio_queue) : 0,mobile_audio_recovering,counter);
++            audio ? audio_queue_count(audio,audio_queue) : 0,mobile_audio_recovering,counter,counter>=renderLog.activity && counter-renderLog.activity>=2*frequency);
+         if (bpop_mobile_active() && counter - mobile_audio_log_start >= frequency * 5u) {
+             trace029.report(stderr,shown_frames,frequency);
+             const double elapsed = static_cast<double>(counter - mobile_audio_log_start) / frequency;
+--- a/tier3.cpp
++++ b/tier3.cpp
+@@ -463,9 +463,10 @@
+         Interpreter::Result r;
+         arm912::Path route=arm912::Outside;
+         if(g_nds_active==NDS_ARM9){
+-            if(arm912::region(fetch_addr)<4){
++            const unsigned area=arm912::region(fetch_addr);
++            if(area<arm912::regions){
+                 route=arm912::step(ic,g_bus,in,condition_passed,traced,cyc,r);
+-                ++arm910::sampler.counts.path[route];
++                ++arm910::sampler.counts[area].path[route];
+             }
+             if(--arm910::sampler.next==0)
+                 arm910::sampler.take(fetch_addr,thumb,direct910,unsigned(in.op),route);

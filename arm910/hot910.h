@@ -3,14 +3,18 @@
 #include <cstdint>
 #include <cstdio>
 namespace arm912 {
-enum Path : uint8_t { Alu, Load, Branch, Skipped, Other, Pc, Address, Shift, Flags, Trace, Thumb, Outside };
+enum Path : uint8_t { Alu, Load, Branch, Skipped, Store, Multiply, Other, Pc, Address, Shift, Flags, Trace, Thumb, Alignment, Outside };
+inline constexpr uint32_t bases[]={0x02057000,0x02057300,0x01ffdc00,0x01ffdd00,0x02103f00,0x02104000};
+inline constexpr unsigned regions=6;
 inline unsigned region(uint32_t pc){
     switch(pc>>8){
     case 0x020570:return 0;
     case 0x020573:return 1;
     case 0x01ffdc:return 2;
     case 0x01ffdd:return 3;
-    default:return 4;
+    case 0x02103f:return 4;
+    case 0x021040:return 5;
+    default:return regions;
     }
 }
 struct Counts {
@@ -25,7 +29,7 @@ namespace arm910 {
 // bytes, registers or memory contents go into the runtime log.
 struct Sample { uint32_t pc; bool thumb, mapped; unsigned op; arm912::Path route; };
 struct Sampler {
-    arm912::Counts counts{};
+    arm912::Counts counts[arm912::regions]{};
     unsigned next=1009,seed=12347,count=0,lost=0;
     std::array<Sample,1024> data{};
     void take(uint32_t pc,bool thumb,bool mapped,unsigned op=0,arm912::Path route=arm912::Outside){
@@ -42,18 +46,35 @@ struct Hist {
     unsigned samples=0,mapped=0,lost=0,collisions=0;
     uint64_t instructions=0,entries=0;
     double ms=0;
-    arm912::Counts counts{};
+    arm912::Counts counts[arm912::regions]{};
     struct Site {unsigned pc=0,hits=0,op=0; arm912::Path route=arm912::Outside;};
     // Per halfword, with separate lists so short fallback tails stay visible.
-    Site sites[2][512]{};
+    Site sites[2][128*arm912::regions]{};
     void detail(FILE* out,uint64_t frame,const char* band){
         using namespace arm912;
-        static const char* names[]={"alu","load","branch","cond_skip","other","pc","address","shift","flags","trace","thumb"};
+        static const char* names[]={"alu","load","branch","cond_skip","store","multiply","other","pc_operand","address","shift","flags","trace","thumb","alignment"};
+        Counts total{};
+        for(unsigned i=0;i<regions;++i){
+            const auto& c=counts[i];
+            uint64_t ok=0,miss=0;
+            for(unsigned j=0;j<Outside;++j) (j<Other?ok:miss)+=c.path[j];
+            if(!ok && !miss) continue;
+            total.add(c);
+            std::fprintf(out,"[arm913] end_frame=%llu band=%s region=%08x fast=%llu fallback=%llu",
+                (unsigned long long)frame,band,bases[i],(unsigned long long)ok,(unsigned long long)miss);
+            for(unsigned j=0;j<Outside;++j) if(c.path[j])
+                std::fprintf(out," %s=%llu",names[j],(unsigned long long)c.path[j]);
+            Site best{};
+            for(unsigned j=i*128;j<(i+1)*128;++j) if(sites[1][j].hits>best.hits) best=sites[1][j];
+            if(best.hits) std::fprintf(out," fallback_pc=%08x hits=%u last_op=%u last_path=%s",
+                best.pc,best.hits,best.op,names[best.route]);
+            std::fputc('\n',out);
+        }
         uint64_t fast=0,ref=0;
-        for(unsigned j=0;j<Outside;++j) (j<Other?fast:ref)+=counts.path[j];
+        for(unsigned j=0;j<Outside;++j) (j<Other?fast:ref)+=total.path[j];
         std::fprintf(out,"[arm912] end_frame=%llu band=%s fast=%llu fallback=%llu",
             (unsigned long long)frame,band,(unsigned long long)fast,(unsigned long long)ref);
-        for(unsigned j=0;j<Outside;++j) std::fprintf(out," %s=%llu",names[j],(unsigned long long)counts.path[j]);
+        for(unsigned j=0;j<Outside;++j) std::fprintf(out," %s=%llu",names[j],(unsigned long long)total.path[j]);
         for(auto& list:sites){
             Site best[4]{};
             for(auto s:list) if(s.hits) for(auto& k:best) if(s.hits>k.hits){auto tmp=k;k=s;s=tmp;}
@@ -62,7 +83,7 @@ struct Hist {
         std::fputc('\n',out);
     }
     void add(const Sample& s){
-        if(s.route!=arm912::Outside && arm912::region(s.pc)<4){
+        if(s.route!=arm912::Outside && arm912::region(s.pc)<arm912::regions){
             auto& k=sites[s.route>=arm912::Other][arm912::region(s.pc)*128+((s.pc&255)>>1)];
             k={s.pc,k.hits+1,s.op,s.route};
         }
@@ -93,17 +114,19 @@ struct Hist {
     }
 };
 struct Totals {
-    Hist normal{},slow{},severe{};
+    Hist normal{},slow{},severe{},moderate{};
     void push(unsigned band,uint64_t insn,uint64_t entries,double ms){
-        auto& h=band==2?severe:band==1?slow:normal;
-        h.counts.add(sampler.counts);sampler.counts={};
+        auto& h=band==3?moderate:band==2?severe:band==1?slow:normal;
+        for(unsigned i=0;i<arm912::regions;++i){
+            h.counts[i].add(sampler.counts[i]); sampler.counts[i]={};
+        }
         h.instructions+=insn;h.entries+=entries;h.ms+=ms;
         for(unsigned j=0;j<sampler.count;++j) h.add(sampler.data[j]);
         h.lost+=sampler.lost;
         sampler.lost=sampler.count=0;
     }
     void report(FILE* out,uint64_t frame){
-        normal.report(out,frame,"le25");slow.report(out,frame,"25to50");severe.report(out,frame,"gt50");
+        normal.report(out,frame,"le25");slow.report(out,frame,"25to32");moderate.report(out,frame,"32to50");severe.report(out,frame,"gt50");
     }
 };
 }

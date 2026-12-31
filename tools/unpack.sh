@@ -56,3 +56,6 @@ if ! grep -q 'native912.h' "$runner/src/tier3.cpp"; then
 fi
 cp arm912/native912.h "$runner/src/"
 sed -i 's/\[probe910\] v0.2.11 /[probe910] v0.2.12 arm912=targeted_t3_counts_pc_sampled /' "$runner/src/frontend.cpp"
+if ! grep -q 'counts\[area\]' "$runner/src/tier3.cpp"; then
+    patch --batch --fuzz=0 -d "$runner/src" -p1 < arm912/six.patch
+fi
