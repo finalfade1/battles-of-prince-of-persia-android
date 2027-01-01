@@ -1,4 +1,5 @@
 #pragma once
+#include "profile915.h"
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -15,8 +16,9 @@ struct Seq {
 }
 namespace arm912 {
 enum Path : uint8_t { Alu, Load, Branch, Skipped, Store, Multiply, Other, Pc, Address, Shift, Flags, Trace, Thumb, Alignment, Outside };
-inline constexpr uint32_t bases[]={0x02057000,0x02057300,0x01ffdc00,0x01ffdd00,0x02103f00,0x02104000};
-inline constexpr unsigned regions=6;
+inline constexpr uint32_t bases[]={0x02057000,0x02057300,0x01ffdc00,0x01ffdd00,0x02103f00,0x02104000,0x01ffdb00,0x02056e00,0x02056f00,0x01ffdf00};
+inline constexpr unsigned regions=sizeof(bases)/sizeof(*bases);
+static_assert(regions==arm915::first+arm915::count);
 inline unsigned region(uint32_t pc){
     switch(pc>>8){
     case 0x020570:return 0;
@@ -25,6 +27,10 @@ inline unsigned region(uint32_t pc){
     case 0x01ffdd:return 3;
     case 0x02103f:return 4;
     case 0x021040:return 5;
+    case 0x01ffdb:return 6;
+    case 0x02056e:return 7;
+    case 0x02056f:return 8;
+    case 0x01ffdf:return 9;
     default:return regions;
     }
 }
@@ -41,6 +47,7 @@ namespace arm910 {
 struct Sample { uint32_t pc; bool thumb, mapped; unsigned op; arm912::Path route; };
 struct Sampler {
     arm914::Seq seq{};
+    arm915::Profile profile[arm915::count]{};
     unsigned serial=0;
     arm912::Counts counts[arm912::regions]{};
     unsigned next=1009,seed=12347,count=0,lost=0;
@@ -55,6 +62,7 @@ struct Sampler {
 inline Sampler sampler;
 struct Hist {
     arm914::Seq seq{};
+    arm915::Profile profile[arm915::count]{};
     unsigned frames=0,quietFrames=0;
     uint64_t quietInsn=0,quietOps=0;
     double quietMs=0;
@@ -77,6 +85,7 @@ struct Hist {
             for(unsigned j=0;j<Outside;++j) (j<Other?ok:miss)+=c.path[j];
             if(!ok && !miss) continue;
             total.add(c);
+            if(i>=arm915::first)profile[i-arm915::first].report(out,frame,band,bases[i]);
             std::fprintf(out,"[arm913] end_frame=%llu band=%s region=%08x fast=%llu fallback=%llu",
                 (unsigned long long)frame,band,bases[i],(unsigned long long)ok,(unsigned long long)miss);
             for(unsigned j=0;j<Outside;++j) if(c.path[j])
@@ -153,6 +162,10 @@ struct Totals {
         auto& h=band==3?moderate:band==2?severe:band==1?slow:normal;
         for(unsigned i=0;i<arm912::regions;++i){
             h.counts[i].add(sampler.counts[i]); sampler.counts[i]={};
+        }
+        for(unsigned i=0;i<arm915::count;++i){
+            h.profile[i].add(sampler.profile[i],quiet);
+            sampler.profile[i]={};
         }
         ++h.frames;
         if(quiet){++h.quietFrames;h.quietMs+=ms;h.quietInsn+=insn;h.quietOps+=sampler.seq.ops;}

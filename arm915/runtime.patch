@@ -1,0 +1,69 @@
+--- a/frontend.cpp
++++ b/frontend.cpp
+@@ -2804,7 +2804,7 @@
+     render211::Report renderLog{};
+     std::fprintf(stderr,"[renderer] candidate=030 quiet_after_ms=2000 reasons_overlap=1 worker_totals_overlap=1\n");
+     melonDS::NdsScanlineWaitEnable(true);
+-    std::fprintf(stderr,"[probe910] v0.2.14 seq914=tail8 sample_period=1021 regions=6 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
++    std::fprintf(stderr,"[probe910] v0.2.15 seq914=tail8 sample_period=1021 regions=10 arm915=jittered_step_ns_window8 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
+     BpopRetry save_retry;
+     uint64_t retry_frame = 0, peak_ticks = 0, late = 0, over25 = 0, over32 = 0;
+     uint64_t mobile_log_frames = 0, mobile_log_emu = 0, mobile_log_present = 0;
+--- a/tier3.cpp
++++ b/tier3.cpp
+@@ -319,6 +319,7 @@
+     uint32_t pending_caller = 0u;
+     uint8_t pending_kind = 0u;
+     bool pending_thumb = false;
++    arm915::Window window915;
+     while (true) {
+         uint32_t pc = ic.R[15];
+         bool thumb = ic.cpsr.t;
+@@ -421,6 +422,10 @@
+             break;
+         }
+ 
++        const unsigned area=g_nds_active==NDS_ARM9?arm912::region(fetch_addr):arm912::regions;
++        const bool new915=area>=arm915::first && area<arm912::regions;
++        if(new915 && !thumb && arm910::sampler.next==1)
++            window915.start(area,fetch_addr);
+         // Retired-instruction counter (insn9/insn7), symmetric with the
+         // recompiled-bank runtime_insn_fp hook: one bump per interpreted guest
+         // instruction, counted as it begins (committed to execute).
+@@ -464,7 +469,6 @@
+         Interpreter::Result r;
+         arm912::Path route=arm912::Outside;
+         if(g_nds_active==NDS_ARM9){
+-            const unsigned area=arm912::region(fetch_addr);
+             if(area<arm912::regions){
+                 route=arm912::step(ic,g_bus,in,condition_passed,traced,cyc,r);
+                 ++arm910::sampler.counts[area].path[route];
+@@ -529,6 +533,19 @@
+         // across sleep. Tier 3 commits that debt with the first interpreted
+         // instruction, just as a generated bank's runtime_tick() does.
+         g_runtime_cycles += cyc + runtime_deferred_cycles_take();
++        if(new915 && !thumb){
++            auto& profile=arm910::sampler.profile[area-arm915::first];
++            if(window915.active)
++                profile.observe(window915,route>=arm912::Other,r!=Interpreter::Result::Normal,
++                                g_runtime_cycles>=g_nds_fast_limit);
++            if(r==Interpreter::Result::Branched){
++                if(in.is_call){
++                    profile.calls573+=ic.R[15]==0x0205736cu;
++                    profile.calls570+=ic.R[15]==0x0205701cu;
++                }else if(in.op==armv4t::IrOp::B && ic.R[15]<=pc && (ic.R[15]>>8)==(pc>>8))
++                    ++profile.back;
++            }
++        }
+         // The normal load handles all memory effects. Only run its register-only
+         // tail while the scheduler lets us retire another instruction.
+         if(pc==arm914::start && g_nds_active==NDS_ARM9 && !thumb){
+@@ -707,6 +724,8 @@
+             return;
+         }
+     }
++    if(window915.active)
++        arm910::sampler.profile[window915.area].finish(window915,arm915::Exit);
+     if (g_runtime_deep_trace &&
+         ((g_nds_active == NDS_ARM9) || trace_pc(ic.R[15])))
+         trace_push(ic, 3, ic.R[15], 0, ic.R[15], 0);

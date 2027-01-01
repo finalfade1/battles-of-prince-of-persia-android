@@ -61,14 +61,14 @@ int main(){
             s.counts[i].path[Load]=band+1;s.counts[i].path[Shift]=1;
         }
         h.push(band,100,1,0.4);
-        assert(!s.count && !s.counts[5].path[Load]);
+        assert(!s.count && !s.counts[9].path[Load]);
     }
     FILE* out=tmpfile();assert(out);
     h.report(out,11);long size=ftell(out);h.report(out,12);assert(size==ftell(out));
     rewind(out);std::string log;char buf[4096];while(fgets(buf,sizeof buf,out))log+=buf;
     fclose(out);
-    for(auto n:{"band=le25 fast=6 fallback=6","band=25to32 fast=12 fallback=6","band=gt50 fast=18 fallback=6",
-                "band=32to50 fast=24 fallback=6","region=02103f00 fast=4 fallback=1","region=02104000 fast=4 fallback=1",
+    for(auto n:{"band=le25 fast=10 fallback=10","band=25to32 fast=20 fallback=10","band=gt50 fast=30 fallback=10",
+                "band=32to50 fast=40 fallback=10","region=02103f00 fast=4 fallback=1","region=02104000 fast=4 fallback=1",
                 "pc=020573c4 samples=1 last_op=1 last_path=load","pc=01ffdc04 samples=1 last_op=2 last_path=shift"})
         assert(log.find(n)!=std::string::npos);
     puts("diagnostic bands and reset passed");

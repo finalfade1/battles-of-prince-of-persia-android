@@ -63,3 +63,7 @@ if ! grep -q 'sequence914.h' "$runner/src/tier3.cpp"; then
     patch --batch --fuzz=0 -d "$runner/src" -p1 < arm914/runtime.patch
 fi
 cp arm914/sequence914.h "$runner/src/"
+if ! grep -q 'arm915::Window' "$runner/src/tier3.cpp"; then
+    patch --batch --fuzz=0 -d "$runner/src" -p1 < arm915/runtime.patch
+fi
+cp arm915/profile915.h "$runner/src/"

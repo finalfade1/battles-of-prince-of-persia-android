@@ -64,7 +64,7 @@ int main(){
     auto& s=arm910::sampler;
     assert(s.seq.attempts()==120000 && s.seq.timed==120000/1021);
     arm910::Totals totals;
-    for(unsigned i=0;i<6;++i)for(int j=0;j<30;++j)s.take(arm912::bases[i],false,true);
+    for(unsigned i=0;i<arm912::regions;++i)for(int j=0;j<30;++j)s.take(arm912::bases[i],false,true);
     for(int j=0;j<10;++j)s.take(0x02099010,false,true);
     totals.push(3,1000000,1000,25,true);
     assert(!s.seq.attempts());
