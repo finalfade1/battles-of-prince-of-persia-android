@@ -71,3 +71,8 @@ if ! grep -q 'loops916.h' "$runner/src/tier3.cpp"; then
     patch --batch --fuzz=0 -d "$runner/src" -p1 < arm916/runtime.patch
 fi
 cp arm916/loops916.h arm910/metrics916.h "$runner/src/"
+
+if ! grep -q 'outer918.h' "$runner/src/tier3.cpp"; then
+    patch --batch --fuzz=0 -d "$runner/src" -p1 < arm914/outer918.patch
+fi
+cp arm914/outer918.h "$runner/src/"

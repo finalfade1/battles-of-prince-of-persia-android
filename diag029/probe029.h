@@ -40,6 +40,42 @@ struct Span917 {
     double start=0,end=0,t3=0;
 };
 struct Buffer {
+    // Candidate activity only. The game does not expose a turn identifier.
+    // Buffer frame records, including eight context frames after activity.
+    struct Phase {
+        uint64_t frame,insn,region,think,ordinary,ordinaryNs;
+        double elapsed,ms,t3;
+        bool quiet,active;
+        arm914::Seq inner,outer;
+    };
+    std::array<Phase,64> phases{};
+    unsigned nphase=0,context=0;
+    void flushPhase(FILE* out){
+        auto u=[](uint64_t v){return (unsigned long long)v;};
+        for(unsigned i=0;i<nphase;++i){
+            const auto& x=phases[i];const auto& a=x.inner;const auto& b=x.outer;
+            const auto normal=x.region>=a.ops+b.ops?x.region-a.ops-b.ops:0;
+            std::fprintf(out,"[phase918] f=%llu elapsed_ms=%.3f emu_ms=%.3f t3_ms=%.4f quiet=%u active=%u t3_ops=%llu region573=%llu think_ops=%llu inner_ops=%llu outer_ops=%llu normal_ops=%llu inner_sample_ops=%llu inner_ns=%llu outer_sample_ops=%llu outer_ns=%llu normal_samples=%llu normal_ns=%llu inner_limit=%llu outer_limit=%llu outer_tries=%llu outer_complete=%llu outer_eq=%llu outer_changed=%llu outer_other=%llu\n",
+                u(x.frame),x.elapsed,x.ms,x.t3,unsigned(x.quiet),unsigned(x.active),u(x.insn),u(x.region),u(x.think),
+                u(a.ops),u(b.ops),u(normal),u(a.timedOps),u(a.ns),u(b.timedOps),u(b.ns),u(x.ordinary),u(x.ordinaryNs),
+                u(a.stops[arm914::Deadline]),u(b.stops[arm914::Deadline]),u(b.attempts()),u(b.stops[arm914::Done]),
+                u(b.match),u(b.stops[arm914::Changed]),u(b.attempts()-b.stops[arm914::Done]-b.stops[arm914::Changed]-b.stops[arm914::Deadline]));
+        }
+        nphase=0;
+    }
+    void observePhase(FILE* out,uint64_t frame,uint64_t insn,double ms,double t3,bool quiet){
+        const auto& s=arm910::sampler;
+        auto think=arm916::current[0].ops;
+        const bool active=s.seq.attempts() || s.outer.attempts() || think;
+        if(active)context=8;
+        else if(context)--context;
+        else return;
+        uint64_t region=0;
+        for(auto n:s.counts[1].path)region+=n;
+        if(nphase==phases.size())flushPhase(out);
+        phases[nphase++]={frame,insn,region,think,s.normalSamples,s.normalNs,elapsed,ms,t3,quiet,active,s.seq,s.outer};
+    }
+
     Span917 active[2]{};
     void finish(FILE* out,unsigned id,uint64_t hz){
         auto& a=active[id];
@@ -59,6 +95,7 @@ struct Buffer {
     unsigned runFrames=0;
     double elapsed=0;
     void flush(FILE* out){
+        flushPhase(out);
         for(unsigned i=0;i<used;++i){
             const auto& r=slow[i];
             std::fprintf(out,"[slow029] f=%llu emu=%.3f cpu=%.3f arm9_est=%.3f arm7_est=%.3f raster2_sum=%.3f wait2=%.3f wait3=%.3f work3=%.3f cpu3=%.3f jobs3=%u present=%.3f drain=%.3f q=%u recover=%u skips_total=%llu empty_total=%llu t3_arm9_ms=%.4f t3_insn=%llu t3_entries=%llu quiet=%u fast913=%llu fallback913=%llu tries914=%llu done914=%llu ops914=%llu deadline914=%llu fast915=%llu fallback915=%llu elapsed_ms=%.3f streak_frames=%u streak_emu_ms=%.3f think_ops=%llu battle_ops=%llu status_reads=%llu busy=%llu retries=%llu\n",
@@ -89,7 +126,7 @@ struct Buffer {
         }
         frequency=hz;
         if(lastRecord && (now<lastRecord || delta(lastRecord,now)>ticks+hz/2)){
-            finish(out,0,hz);finish(out,1,hz);
+            context=0;finish(out,0,hz);finish(out,1,hz);
             runFrames=0;runTicks=0;
         }
         lastRecord=now;
@@ -116,6 +153,7 @@ struct Buffer {
             think=loops[0].ops;battle=loops[1].ops+loops[2].ops;
             reads=loops[2].reads;busy=loops[2].busy;retries=loops[2].repeat;
         }else{runFrames=0;runTicks=0;}
+        observePhase(out,frame,insn,ticks*1000./hz,t3,quiet);
         const auto seq=arm910::sampler.seq;
         hot.push(ticks>hz/20?2u:ticks>hz*32/1000?3u:ticks>hz/40?1u:0u,insn,entries,t3,quiet);
         if(ticks>hz/40){

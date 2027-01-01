@@ -1,4 +1,4 @@
-#include "sequence914.h"
+#include "outer918.h"
 #include "arm_decode.h"
 #include <random>
 #include <cassert>
@@ -18,13 +18,44 @@ struct Memory: Bus {
 using namespace arm914;
 int main(){
     std::mt19937 rng(914);
-    unsigned pc,word,verified=0;
+    unsigned pc,word,verified=0,outerWords=0;
     while(scanf("%x%x",&pc,&word)==2){
+        if(pc>arm918::load && pc<start){
+            assert(arm918::words[(pc-arm918::load-4)/4]==word);++outerWords;
+        }
         if(pc>start && pc<=start+32){
             assert(expected((pc-start-4)/4)==word);++verified;
         }
     }
     assert(!verified || verified==8);
+    assert(!outerWords || outerWords==10);
+    unsigned live918=0;
+    for(unsigned k=0;k<100000;k++){
+        CPUState x{};for(auto& v:x.R)v=rng();
+        x.R[15]=arm918::load+4;
+        if(k%3==0)x.R[2]=(x.R[14]>>10)&1023u;
+        x.cpsr.c=k&1;x.cpsr.v=k&2;x.cpsr.z=k&4;
+        CPUState y;std::memcpy(&y,&x,sizeof x);
+        Memory mem;unsigned n=0,limit=k%11+1,reject=(k/11)%13;
+        auto r=arm918::outer(x,[&](unsigned addr,unsigned raw){
+            assert(addr==y.R[15] && raw==arm918::words[n]);
+            return n==reject?Changed:Done;
+        },[&](unsigned addr,IrOp op,arm912::Path path){
+            auto i=ArmDecoder::decode(arm918::words[n],addr);
+            assert(i.op==op);
+            assert((path==arm912::Skipped)==(n>=2 && n<6));
+            uint32_t cycles=0;
+            assert(Interpreter::step(y,mem,i,&cycles)==Interpreter::Result::Normal);
+            assert(cycles==1 && !mem.reads && !mem.writes);
+            assert(!std::memcmp(&x,&y,sizeof x));
+            ++live918;return ++n==limit;
+        });
+        assert(!r.taken && r.n==n && !std::memcmp(&x,&y,sizeof x));
+        if(r.stop==Done)assert(n==10 || (n==2 && x.cpsr.z));
+        else if(r.stop==Deadline)assert(n==limit);
+        else assert(r.stop==Changed && n==reject);
+    }
+    printf("100000 outer sequence cases, %u steps, %u live words checked\n",live918,outerWords);
     unsigned matches=0,repeat=0,fall=0;
     for(unsigned k=0;k<120000;++k){
         CPUState x{};

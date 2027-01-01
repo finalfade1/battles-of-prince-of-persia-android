@@ -47,6 +47,9 @@ namespace arm910 {
 // bytes, registers or memory contents go into the runtime log.
 struct Sample { uint32_t pc; bool thumb, mapped; unsigned op; arm912::Path route; };
 struct Sampler {
+    arm914::Seq outer{};
+    unsigned serial918=0;
+    uint64_t normalSamples=0,normalNs=0;
     arm914::Seq seq{};
     arm915::Profile profile[arm915::count]{};
     unsigned serial=0;
@@ -175,6 +178,7 @@ struct Totals {
         }
         ++h.frames;
         if(quiet){++h.quietFrames;h.quietMs+=ms;h.quietInsn+=insn;h.quietOps+=sampler.seq.ops;}
+        sampler.outer={};sampler.normalNs=sampler.normalSamples=0;
         h.seq.add(sampler.seq);sampler.seq={};
         h.instructions+=insn;h.entries+=entries;h.ms+=ms;
         for(unsigned j=0;j<sampler.count;++j) h.add(sampler.data[j]);
