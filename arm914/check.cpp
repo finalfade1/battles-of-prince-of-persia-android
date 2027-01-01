@@ -1,4 +1,4 @@
-#include "native912.h"
+#include "sequence914.h"
 #include "arm_decode.h"
 #include <random>
 #include <cassert>
@@ -15,7 +15,6 @@ struct Memory: Bus {
     void write32(uint32_t a,uint32_t v) override {++writes;last=a;value=v;width=32;}
     uint32_t access_cycles(uint32_t a,uint8_t w,bool seq) const override {return (a>>26)+w+seq;}
 };
-#include "sequence914.h"
 using namespace arm914;
 int main(){
     std::mt19937 rng(914);
