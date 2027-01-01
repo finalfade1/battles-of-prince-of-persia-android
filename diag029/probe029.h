@@ -28,6 +28,9 @@ struct Row {
     double t3;
     uint64_t insn,entries;
     unsigned quiet;
+    double elapsed,runMs;
+    unsigned runFrames;
+    uint64_t think,battle,reads,busy,retries;
     uint64_t fast,miss,attempts,complete,ops,deadline,newFast,newMiss;
 };
 struct Buffer {
@@ -35,14 +38,18 @@ struct Buffer {
     arm910::Totals hot{};
     std::array<Row,64> slow{};
     unsigned used=0;
-    uint64_t last=0;
+    uint64_t last=0,origin=0,runTicks=0,lastRecord=0;
+    unsigned runFrames=0;
+    double elapsed=0;
     void flush(FILE* out){
         for(unsigned i=0;i<used;++i){
             const auto& r=slow[i];
-            std::fprintf(out,"[slow029] f=%llu emu=%.3f cpu=%.3f arm9_est=%.3f arm7_est=%.3f raster2_sum=%.3f wait2=%.3f wait3=%.3f work3=%.3f cpu3=%.3f jobs3=%u present=%.3f drain=%.3f q=%u recover=%u skips_total=%llu empty_total=%llu t3_arm9_ms=%.4f t3_insn=%llu t3_entries=%llu quiet=%u fast913=%llu fallback913=%llu tries914=%llu done914=%llu ops914=%llu deadline914=%llu fast915=%llu fallback915=%llu\n",
+            std::fprintf(out,"[slow029] f=%llu emu=%.3f cpu=%.3f arm9_est=%.3f arm7_est=%.3f raster2_sum=%.3f wait2=%.3f wait3=%.3f work3=%.3f cpu3=%.3f jobs3=%u present=%.3f drain=%.3f q=%u recover=%u skips_total=%llu empty_total=%llu t3_arm9_ms=%.4f t3_insn=%llu t3_entries=%llu quiet=%u fast913=%llu fallback913=%llu tries914=%llu done914=%llu ops914=%llu deadline914=%llu fast915=%llu fallback915=%llu elapsed_ms=%.3f streak_frames=%u streak_emu_ms=%.3f think_ops=%llu battle_ops=%llu status_reads=%llu busy=%llu retries=%llu\n",
                 (unsigned long long)r.id,r.emu,r.cpu,r.arm9,r.arm7,r.raster,r.wait2,r.wait3,
                 r.work3,r.cpu3,r.jobs,r.present,r.drain,r.queue,r.recover,
-                (unsigned long long)r.skips,(unsigned long long)r.empty,r.t3,(unsigned long long)r.insn,(unsigned long long)r.entries,r.quiet,(unsigned long long)r.fast,(unsigned long long)r.miss,(unsigned long long)r.attempts,(unsigned long long)r.complete,(unsigned long long)r.ops,(unsigned long long)r.deadline,(unsigned long long)r.newFast,(unsigned long long)r.newMiss);
+                (unsigned long long)r.skips,(unsigned long long)r.empty,r.t3,(unsigned long long)r.insn,(unsigned long long)r.entries,r.quiet,(unsigned long long)r.fast,(unsigned long long)r.miss,(unsigned long long)r.attempts,(unsigned long long)r.complete,(unsigned long long)r.ops,(unsigned long long)r.deadline,(unsigned long long)r.newFast,(unsigned long long)r.newMiss,
+                r.elapsed,r.runFrames,r.runMs,(unsigned long long)r.think,(unsigned long long)r.battle,
+                (unsigned long long)r.reads,(unsigned long long)r.busy,(unsigned long long)r.retries);
         }
         used=0;
     }
@@ -63,6 +70,18 @@ struct Buffer {
                 if(i>=arm915::first)(j<arm912::Other?newFast:newMiss)+=c.path[j];
             }
         }
+        if(lastRecord && (now<lastRecord || delta(lastRecord,now)>ticks+hz/2)){
+            runFrames=0;runTicks=0;
+        }
+        lastRecord=now;
+        elapsed=delta(origin,now)*1000./hz;
+        uint64_t think=0,battle=0,reads=0,busy=0,retries=0;
+        if(ticks>hz/40){
+            ++runFrames;runTicks+=ticks;
+            auto& loops=arm916::current;
+            think=loops[0].ops;battle=loops[1].ops+loops[2].ops;
+            reads=loops[2].reads;busy=loops[2].busy;retries=loops[2].repeat;
+        }else{runFrames=0;runTicks=0;}
         const auto seq=arm910::sampler.seq;
         hot.push(ticks>hz/20?2u:ticks>hz*32/1000?3u:ticks>hz/40?1u:0u,insn,entries,t3,quiet);
         if(ticks>hz/40){
@@ -78,12 +97,13 @@ struct Buffer {
                 arm(NDS_EMU_EXEC_ARM9,NDS_EMU_TIER3_ARM9),arm(NDS_EMU_EXEC_ARM7,NDS_EMU_TIER3_ARM7),
                 ms(a.raster,b.raster),ms(a.wait,b.wait),ok?(g.fence3d_ns+g.done3d_ns)/1e6:NAN,
                 ms(a.worker.wall,b.worker.wall),ms(a.worker.cpu,b.worker.cpu),
-                present*1000./hz,drain*1000./hz,unsigned(b.worker.jobs-a.worker.jobs),queue,unsigned(recovery),t3,insn,entries,unsigned(quiet),fast,miss,seq.attempts(),seq.stops[arm914::Done],seq.ops,seq.stops[arm914::Deadline],newFast,newMiss};
+                present*1000./hz,drain*1000./hz,unsigned(b.worker.jobs-a.worker.jobs),queue,unsigned(recovery),t3,insn,entries,unsigned(quiet),elapsed,runTicks*1000./hz,runFrames,think,battle,reads,busy,retries,fast,miss,seq.attempts(),seq.stops[arm914::Done],seq.ops,seq.stops[arm914::Deadline],newFast,newMiss};
         }
         if(now-last>=hz){flush(out);last=now;}
     }
     void flush_pending(FILE* out,uint64_t frame){
         flush(out);
+        std::fprintf(out,"[clock916] end_frame=%llu elapsed_ms=%.3f\n",(unsigned long long)frame,elapsed);
         hot.report(out,frame);
     }
     void report(FILE* out,uint64_t frame,uint64_t hz){

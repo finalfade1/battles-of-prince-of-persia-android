@@ -13,10 +13,13 @@ int main(){
     b.stats.instructions[0]=3000;b.stats.entries[0]=2;
     b.emu.ticks[NDS_EMU_TIER3_ARM9]=90000;
     for(unsigned i=0;i<70;i++){
+        arm916::current[0].ops=3;arm916::current[0].ends[arm916::Finished]=1;
+        arm916::current[1].ops=4;arm916::current[1].ends[arm916::Limit]=1;
+        arm916::current[2].reads=2;arm916::current[2].busy=1;arm916::current[2].repeat=1;
         arm910::sampler.counts[4].path[arm912::Store]=i;
         arm910::sampler.counts[5].path[arm912::Address]=1;
         arm910::sampler.take(0x02000014u,i==0,true);
-        buf.record(f,a,b,i,25000+i,1000000,300,200,11,2,547,true,0,i%2);
+        buf.record(f,a,b,i,25000+i,1000000,300,200,11,2,547,true,i*10000ull,i%2);
     }
     assert(buf.used==5);
     buf.flush_pending(f,69);assert(!buf.used);
@@ -37,6 +40,8 @@ int main(){
         }
         if(s.find("[slow029]")==0){
             ++n;
+            assert(s.find("elapsed_ms="+std::to_string(n*10)+".000 streak_frames="+std::to_string(n)+" ")!=std::string::npos);
+            assert(s.find("think_ops=3 battle_ops=4 status_reads=2 busy=1 retries=1")!=std::string::npos);
             assert(s.find("t3_insn=3000 t3_entries=2")!=std::string::npos);
             assert(s.find("f="+std::to_string(n)+" ")!=std::string::npos);
             assert(s.find("quiet="+std::to_string(n%2)+" fast913="+std::to_string(n)+" fallback913=1")!=std::string::npos);

@@ -1,4 +1,5 @@
 #pragma once
+#include "metrics916.h"
 #include "profile915.h"
 #include <array>
 #include <cstdint>
@@ -61,6 +62,7 @@ struct Sampler {
 };
 inline Sampler sampler;
 struct Hist {
+    arm916::Metrics loops[3]{};
     arm914::Seq seq{};
     arm915::Profile profile[arm915::count]{};
     unsigned frames=0,quietFrames=0;
@@ -152,6 +154,7 @@ struct Hist {
         for(auto b:outside)if(b.n)std::fprintf(out," region=%08x/%c hits=%u example_pc=%08x",
             unsigned(b.id&~255u),(b.id&1)?'T':'A',b.n,unsigned(b.example));
         std::fputc('\n',out);
+        for(unsigned i=0;i<3;++i)loops[i].report(out,frame,band,i);
         detail(out,frame,band);
         *this={};
     }
@@ -166,6 +169,9 @@ struct Totals {
         for(unsigned i=0;i<arm915::count;++i){
             h.profile[i].add(sampler.profile[i],quiet);
             sampler.profile[i]={};
+        }
+        for(unsigned i=0;i<3;++i){
+            h.loops[i].add(arm916::current[i]);arm916::current[i]={};
         }
         ++h.frames;
         if(quiet){++h.quietFrames;h.quietMs+=ms;h.quietInsn+=insn;h.quietOps+=sampler.seq.ops;}

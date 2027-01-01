@@ -1,0 +1,109 @@
+--- a/frontend.cpp
++++ b/frontend.cpp
+@@ -2801,10 +2801,11 @@
+     }
+     uint64_t mobile_audio_log_start = SDL_GetPerformanceCounter();
+     probe029::Buffer trace029{};
++    trace029.origin=mobile_audio_log_start;
+     render211::Report renderLog{};
+     std::fprintf(stderr,"[renderer] candidate=030 quiet_after_ms=2000 reasons_overlap=1 worker_totals_overlap=1\n");
+     melonDS::NdsScanlineWaitEnable(true);
+-    std::fprintf(stderr,"[probe910] v0.2.15 seq914=tail8 sample_period=1021 regions=10 arm915=jittered_step_ns_window8 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
++    std::fprintf(stderr,"[probe910] v0.2.16 seq916=guarded time_origin=runtime_start seq914=tail8 sample_period=1021 regions=10 arm915=jittered_step_ns_window8 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
+     BpopRetry save_retry;
+     uint64_t retry_frame = 0, peak_ticks = 0, late = 0, over25 = 0, over32 = 0;
+     uint64_t mobile_log_frames = 0, mobile_log_emu = 0, mobile_log_present = 0;
+--- a/tier3.cpp
++++ b/tier3.cpp
+@@ -31,6 +31,7 @@
+ #include "hot910.h"
+ #include "native912.h"
+ #include "sequence914.h"
++#include "loops916.h"
+ 
+ using armv4t::CPUState;
+ using armv4t::Interpreter;
+@@ -546,6 +547,83 @@
+                     ++profile.back;
+             }
+         }
++        // Continue only from a normally retired ARM instruction. A budget
++        // boundary returns to the shared IRQ/DMA/exit path below.
++        if(g_nds_active==NDS_ARM9 && !thumb &&
++           (pc-arm916::enemy<=0x48u || pc-arm916::battle<=0x74u)){
++            using namespace arm916;
++            if(pc==status && in.op==armv4t::IrOp::LDRH && in.rd==0 && condition_passed){
++                ++current[2].reads;current[2].busy+=(ic.R[0]&0x8000u)!=0;
++            }
++            if(pc==status+8 && r==Interpreter::Result::Branched && ic.R[15]==status)
++                ++current[2].repeat;
++            const bool ai=pc>=enemy && pc<enemy+sizeof(think)/sizeof(Step)*4;
++            if((ai || (pc>=battle && pc<status-4) || (pc>=status && pc<0x02104010u))
++               && r==Interpreter::Result::Normal && ic.R[15]==pc+4){
++                const unsigned id=ai?0:pc<status?1:2;
++                auto& q=current[id];
++                if(traced || g_discover_static_misses || g_insn_hook_armed || route>=arm912::Other)
++                    ++q.ends[Debug];
++                else if(guard>=49999970)++q.ends[Guard];
++                else if(g_runtime_cycles>=g_nds_fast_limit)++q.ends[Limit];
++                else{
++                    using Clock=std::chrono::steady_clock;
++                    const bool timed=(++serial[id]%1021)==0;
++                    const auto a=timed?Clock::now():Clock::time_point{};
++                    const Step* plan=ai?think:id==1?setup:transfer;
++                    const unsigned offset=(pc-(ai?enemy:id==1?battle:status))/4;
++                    const unsigned length=(ai?std::size(think):id==1?std::size(setup):std::size(transfer))-offset;
++                    uint32_t fetchCost=0;
++                    sync_out(ic);
++                    const auto b=timed?Clock::now():Clock::time_point{};
++                    auto tail=arm916::run(ic,g_bus,plan+offset,length,[&](uint32_t at,uint32_t word)->arm916::Stop{
++                        if(g_runtime_cycles>=g_nds_fast_limit)return Limit;
++                        if(g_insn_hook_armed || g_runtime_deep_trace)return Debug;
++                        if(nds_has_bank(at,0))return Bank;
++                        bool direct=false;
++                        if(!arm910::written(at,4,direct)||!direct)return Mapping;
++                        if(g_bus.read32(at)!=word)return Changed;
++                        ++g_stats.instructions[0];++g_insn_count[NDS_ARM9];
++                        coverage_note_exec(0,at);live_overlay_note_tier3(NDS_ARM9,at);
++                        fetchCost=arm910::cycles(at);
++                        g_bus.begin_instruction();
++                        if(ai && arm910::sampler.next==1)window915.start(9,at);
++                        return Finished;
++                    },[&](uint32_t at,armv4t::IrOp op,arm912::Path path){
++                        auto& sample=arm910::sampler;
++                        ++sample.counts[ai?9:at<0x02104000?4:5].path[path];
++                        if(--sample.next==0)sample.take(at,false,true,unsigned(op),path);
++                        const bool jump=path==arm912::Branch;
++                        const auto cost=jump?arm9_refill_cycles(ic.R[15]):
++                            arm9_cycle_combine(fetchCost,g_bus.data_cycles,0,g_bus.data_cycles!=0);
++                        g_runtime_cycles+=cost+runtime_deferred_cycles_take();
++                        const bool limit=g_runtime_cycles>=g_nds_fast_limit;
++                        if(ai){
++                            auto& p=sample.profile[3];
++                            if(window915.active)p.observe(window915,false,jump,limit);
++                            if(jump)++p.back;
++                        }else if(jump && ic.R[15]==status)++q.repeat;
++                        // Publish state for device callbacks before the next step.
++                        for(unsigned j=0;j<16;++j)g_cpu.R[j]=ic.R[j];
++                        g_cpu.cpsr=pack_cpsr(ic);
++                        return limit;
++                    });
++                    const auto c=timed?Clock::now():Clock::time_point{};
++                    guard+=tail.ops;
++                    ++q.ends[tail.stop];q.ops+=tail.ops;
++                    if(tail.taken){
++                        ++q.jumps;in.op=armv4t::IrOp::B;in.is_call=false;
++                        r=Interpreter::Result::Branched;
++                    }
++                    if(timed){
++                        auto d=Clock::now();
++                        auto ns=[](auto t){return std::chrono::duration_cast<std::chrono::nanoseconds>(t).count();};
++                        ++q.timed;q.timedOps+=tail.ops;
++                        q.enter+=ns(b-a);q.body+=ns(c-b);q.leave+=ns(d-c);
++                    }
++                }
++            }
++        }
+         // The normal load handles all memory effects. Only run its register-only
+         // tail while the scheduler lets us retire another instruction.
+         if(pc==arm914::start && g_nds_active==NDS_ARM9 && !thumb){
