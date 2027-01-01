@@ -3,10 +3,10 @@
 namespace arm916 {
 using Op=armv4t::IrOp;
 constexpr uint32_t enemy=0x01ffdf24, battle=0x02103f9c, status=0x02103fb8;
-enum Kind { Add, AddI, And, Or, High, Clear, Compare, CompareI, Read, Indexed,
+enum Kind : uint8_t { Add, AddI, And, Or, High, Clear, Compare, CompareI, Read, Indexed,
             Byte, Write, HalfStore, ByteNE, Zero, StatusTest, NE, Lower };
 struct Step {
-    Kind kind; unsigned d,n,m;
+    Kind kind; uint8_t d,n; unsigned m; uint32_t expected=0;
     constexpr uint32_t encoding(uint32_t pc)const{
         unsigned regs=(d<<12)|(n<<16);
         switch(kind){
@@ -33,22 +33,36 @@ struct Step {
 };
 // The first load and every status read stay on the normal bus path.
 // Each subsequent step validates its own instruction after all prior stores.
-constexpr Step think[]={
+// Precompute only the expected encodings. Every instruction still fetches
+// and checks the live word, including after stores and scheduler resumes.
+template<unsigned Base, size_t N>
+constexpr auto prepare(const Step (&steps)[N]){
+    std::array<Step,N> result{};
+    for(size_t i=0;i<N;++i){
+        result[i]=steps[i];
+        result[i].expected=steps[i].encoding(Base+4+4*i);
+    }
+    return result;
+}
+constexpr Step thinkPlan[]={
     {AddI,12,12,1},{And,10,10,6},{Or,10,10,14},{Write,0,13,0},{Write,10,13,4},
     {And,10,10,7},{Or,10,10,8},{Write,10,13,4},{And,10,10,9},{High,10,10,0},
     {Write,10,13,4},{Clear,10,10,0},{Write,10,13,4},{Write,10,2,4},{Write,0,13,0},
     {CompareI,0,12,4},{AddI,2,2,8},{Lower,0,0,enemy}
 };
-constexpr Step setup[]={
+constexpr Step setupPlan[]={
     {Add,0,2,9},{HalfStore,4,6,0},{Write,0,11,0},{Write,14,5,0},{Zero,0,0,0},{Write,0,5,4}
 };
-constexpr Step transfer[]={
+constexpr Step transferPlan[]={
     {StatusTest,0,0,0},{NE,0,0,status},{Read,14,15,256},{Read,0,10,148},{Read,14,14,0},
     {Add,2,2,8},{Indexed,0,0,14},{Read,14,15,232},{Add,0,1,0},{Read,0,0,28},
     {Read,0,0,12},{Write,0,13,40},{Read,0,0,12},{Read,14,14,0},{Add,0,0,3},
     {Add,14,0,14},{Byte,0,12,0},{AddI,12,12,1},{CompareI,0,0,0},{ByteNE,0,14,0},
     {Compare,0,2,7},{NE,0,0,battle}
 };
+constexpr auto think=prepare<enemy>(thinkPlan);
+constexpr auto setup=prepare<battle>(setupPlan);
+constexpr auto transfer=prepare<status>(transferPlan);
 struct Result {unsigned ops=0;Stop stop=Finished;bool taken=false;};
 template<class Bus,class Before,class After>
 inline Result run(armv4t::CPUState& c,Bus& bus,const Step* plan,unsigned length,
@@ -64,7 +78,7 @@ inline Result run(armv4t::CPUState& c,Bus& bus,const Step* plan,unsigned length,
             addr=(n==15?pc+8:r[n])+(x.kind==Indexed?r[m]<<2:m);
             if(addr&(width-1)){out.stop=Unaligned;break;}
         }
-        out.stop=before(pc,x.encoding(pc));
+        out.stop=before(pc,x.expected);
         if(out.stop!=Finished)break;
         Op op=Op::ADD;
         auto path=arm912::Alu;

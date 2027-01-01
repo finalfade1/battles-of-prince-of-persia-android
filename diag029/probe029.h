@@ -33,7 +33,24 @@ struct Row {
     uint64_t think,battle,reads,busy,retries;
     uint64_t fast,miss,attempts,complete,ops,deadline,newFast,newMiss;
 };
+// Include fast frames in each active sequence. Adjacent segments can be
+// joined by frame number across periodic reports. No clock calls per op.
+struct Span917 {
+    uint64_t first=0,last=0,frames=0,slow=0,ticks=0,peak=0,setup=0,transfer=0,think=0,reads=0,busy=0,limits=0;
+    double start=0,end=0,t3=0;
+};
 struct Buffer {
+    Span917 active[2]{};
+    void finish(FILE* out,unsigned id,uint64_t hz){
+        auto& a=active[id];
+        if(!a.frames)return;
+        auto u=[](uint64_t x){return (unsigned long long)x;};
+        std::fprintf(out,"[span917] path=%s first=%llu last=%llu frames=%llu over25=%llu first_sample_ms=%.3f end_ms=%.3f emu_ms=%.3f peak_ms=%.3f frame_t3_ms=%.3f setup_ops=%llu transfer_ops=%llu think_ops=%llu reads=%llu busy=%llu limit=%llu\n",
+            id?"battle":"think",u(a.first),u(a.last),u(a.frames),u(a.slow),a.start,a.end,
+            a.ticks*1000./hz,a.peak*1000./hz,a.t3,u(a.setup),u(a.transfer),u(a.think),u(a.reads),u(a.busy),u(a.limits));
+        a={};
+    }
+    uint64_t frequency=1;
     NdsCoreAttributionWindow bands{};
     arm910::Totals hot{};
     std::array<Row,64> slow{};
@@ -70,11 +87,28 @@ struct Buffer {
                 if(i>=arm915::first)(j<arm912::Other?newFast:newMiss)+=c.path[j];
             }
         }
+        frequency=hz;
         if(lastRecord && (now<lastRecord || delta(lastRecord,now)>ticks+hz/2)){
+            finish(out,0,hz);finish(out,1,hz);
             runFrames=0;runTicks=0;
         }
         lastRecord=now;
         elapsed=delta(origin,now)*1000./hz;
+        for(unsigned id=0;id<2;++id){
+            auto& a=active[id];
+            const auto& q=arm916::current;
+            if(!(id?(q[1].attempts()||q[2].attempts()||q[2].reads):q[0].attempts())){
+                finish(out,id,hz);continue;
+            }
+            if(!a.frames){a.first=frame;a.start=elapsed;}
+            a.last=frame;a.end=elapsed;++a.frames;a.slow+=ticks>hz/40;
+            a.ticks+=ticks;if(ticks>a.peak)a.peak=ticks;a.t3+=t3;
+            if(id){
+                a.setup+=q[1].ops;a.transfer+=q[2].ops;
+                a.reads+=q[2].reads;a.busy+=q[2].busy;
+                a.limits+=q[1].ends[arm916::Limit]+q[2].ends[arm916::Limit];
+            }else{a.think+=q[0].ops;a.limits+=q[0].ends[arm916::Limit];}
+        }
         uint64_t think=0,battle=0,reads=0,busy=0,retries=0;
         if(ticks>hz/40){
             ++runFrames;runTicks+=ticks;
@@ -102,6 +136,7 @@ struct Buffer {
         if(now-last>=hz){flush(out);last=now;}
     }
     void flush_pending(FILE* out,uint64_t frame){
+        finish(out,0,frequency);finish(out,1,frequency);
         flush(out);
         std::fprintf(out,"[clock916] end_frame=%llu elapsed_ms=%.3f\n",(unsigned long long)frame,elapsed);
         hot.report(out,frame);

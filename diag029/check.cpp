@@ -25,9 +25,16 @@ int main(){
     buf.flush_pending(f,69);assert(!buf.used);
     buf.report(f,69,1000000);
     rewind(f);
-    char line[4096];unsigned n=0,h=0;
+    char line[4096];unsigned n=0,h=0,spans=0;
     while(fgets(line,sizeof line,f)){
         std::string s=line;
+        if(s.find("[span917]")==0){
+            ++spans;
+            assert(s.find("first=0 last=69 frames=70 over25=69")!=std::string::npos);
+            if(s.find("path=battle")!=std::string::npos){
+                assert(s.find("setup_ops=280 transfer_ops=0 think_ops=0 reads=140 busy=70 limit=70")!=std::string::npos);
+            }else assert(s.find("think_ops=210")!=std::string::npos);
+        }
         if(s.find("[arm910]")==0){
             ++h;
             if(s.find("band=le25 ")!=std::string::npos){
@@ -50,7 +57,7 @@ int main(){
             assert(s.find("q=547 recover=1 skips_total=11 empty_total=2")!=std::string::npos);
         }
     }
-    assert(n==69 && h==2);
+    assert(n==69 && h==2 && spans==2);
     for(int i=0;i<1025;i++)arm910::sampler.take(0x02000004,false,false);
     buf.record(f,a,b,70,50001,1000000,300,200,11,2,547,true,0);
     assert(buf.hot.severe.samples==1024 && buf.hot.severe.lost==1 && !buf.hot.severe.mapped);

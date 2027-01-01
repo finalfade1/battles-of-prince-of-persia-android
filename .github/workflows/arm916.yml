@@ -1,4 +1,4 @@
-name: ARM9 0.2.16 test
+name: ARM9 0.2.17 test
 on:
   workflow_dispatch:
   push:
@@ -75,7 +75,7 @@ jobs:
           sha256sum unsigned.apk apksigner.jar
       - uses: actions/upload-artifact@v4
         with:
-          name: arm916
+          name: arm917
           path: |
             out/unsigned.apk
             out/apksigner.jar

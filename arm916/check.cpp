@@ -22,7 +22,7 @@ struct BusTest: Bus {
 int main(){
     unsigned address,word,live=0,steps=0;
     struct Plan{unsigned start;const Step* code;unsigned length;};
-    Plan plans[]={{enemy+4,think,std::size(think)},{battle+4,setup,std::size(setup)},{status+4,transfer,std::size(transfer)}};
+    Plan plans[]={{enemy+4,think.data(),std::size(think)},{battle+4,setup.data(),std::size(setup)},{status+4,transfer.data(),std::size(transfer)}};
     while(scanf("%x%x",&address,&word)==2)for(auto p:plans)
         if(address>=p.start && address<p.start+p.length*4){
             assert(p.code[(address-p.start)/4].encoding(address)==word);++live;

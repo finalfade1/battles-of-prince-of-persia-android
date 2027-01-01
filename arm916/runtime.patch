@@ -9,7 +9,7 @@
      std::fprintf(stderr,"[renderer] candidate=030 quiet_after_ms=2000 reasons_overlap=1 worker_totals_overlap=1\n");
      melonDS::NdsScanlineWaitEnable(true);
 -    std::fprintf(stderr,"[probe910] v0.2.15 seq914=tail8 sample_period=1021 regions=10 arm915=jittered_step_ns_window8 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
-+    std::fprintf(stderr,"[probe910] v0.2.16 seq916=guarded time_origin=runtime_start seq914=tail8 sample_period=1021 regions=10 arm915=jittered_step_ns_window8 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
++    std::fprintf(stderr,"[probe910] v0.2.17 span917=active_frames seq916=guarded time_origin=runtime_start seq914=tail8 sample_period=1021 regions=10 arm915=jittered_step_ns_window8 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
      BpopRetry save_retry;
      uint64_t retry_frame = 0, peak_ticks = 0, late = 0, over25 = 0, over32 = 0;
      uint64_t mobile_log_frames = 0, mobile_log_emu = 0, mobile_log_present = 0;
@@ -23,7 +23,7 @@
  
  using armv4t::CPUState;
  using armv4t::Interpreter;
-@@ -546,6 +547,83 @@
+@@ -546,6 +547,91 @@
                      ++profile.back;
              }
          }
@@ -50,7 +50,7 @@
 +                    using Clock=std::chrono::steady_clock;
 +                    const bool timed=(++serial[id]%1021)==0;
 +                    const auto a=timed?Clock::now():Clock::time_point{};
-+                    const Step* plan=ai?think:id==1?setup:transfer;
++                    const Step* plan=ai?think.data():id==1?setup.data():transfer.data();
 +                    const unsigned offset=(pc-(ai?enemy:id==1?battle:status))/4;
 +                    const unsigned length=(ai?std::size(think):id==1?std::size(setup):std::size(transfer))-offset;
 +                    uint32_t fetchCost=0;
@@ -60,9 +60,17 @@
 +                        if(g_runtime_cycles>=g_nds_fast_limit)return Limit;
 +                        if(g_insn_hook_armed || g_runtime_deep_trace)return Debug;
 +                        if(nds_has_bank(at,0))return Bank;
-+                        bool direct=false;
-+                        if(!arm910::written(at,4,direct)||!direct)return Mapping;
-+                        if(g_bus.read32(at)!=word)return Changed;
++                        // One fresh ARM9 mapping lookup for both provenance and
++                        // fetch, mirroring written() and bus_read_u32(). Never
++                        // carry a word or mapping across a guest instruction.
++                        if(g_nds_active!=NDS_ARM9 || (at&3u))return Mapping;
++                        uint32_t off=0,live=0;
++                        const auto* w=nds_busf_classify(at,&off);
++                        if(!w || !w->data || !w->written || off+4u>w->mask+1u)return Mapping;
++                        const auto* mark=w->written+off;
++                        if(!(mark[0] && mark[1] && mark[2] && mark[3]))return Mapping;
++                        memcpy(&live,w->data+off,4);
++                        if(live!=word)return Changed;
 +                        ++g_stats.instructions[0];++g_insn_count[NDS_ARM9];
 +                        coverage_note_exec(0,at);live_overlay_note_tier3(NDS_ARM9,at);
 +                        fetchCost=arm910::cycles(at);
