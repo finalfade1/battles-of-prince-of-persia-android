@@ -1,0 +1,81 @@
+#include "native912.h"
+#include "arm_decode.h"
+#include <random>
+#include <cassert>
+#include <cstring>
+#include <string>
+using namespace armv4t;
+struct Memory: Bus {
+    unsigned reads=0,last=0,writes=0,value=0,width=0;
+    uint32_t read32(uint32_t a) override {++reads;last=a;return a*31337u;}
+    uint8_t read8(uint32_t a) override {return read32(a);}
+    uint16_t read16(uint32_t a) override {return read32(a);}
+    void write8(uint32_t a,uint8_t v) override {++writes;last=a;value=v;width=8;}
+    void write16(uint32_t a,uint16_t v) override {++writes;last=a;value=v;width=16;}
+    void write32(uint32_t a,uint32_t v) override {++writes;last=a;value=v;width=32;}
+    uint32_t access_cycles(uint32_t a,uint8_t w,bool seq) const override {return (a>>26)+w+seq;}
+};
+#include "sequence914.h"
+using namespace arm914;
+int main(){
+    std::mt19937 rng(914);
+    unsigned pc,word,verified=0;
+    while(scanf("%x%x",&pc,&word)==2){
+        if(pc>start && pc<=start+32){
+            assert(expected((pc-start-4)/4)==word);++verified;
+        }
+    }
+    assert(!verified || verified==8);
+    unsigned matches=0,repeat=0,fall=0;
+    for(unsigned k=0;k<120000;++k){
+        CPUState x{};
+        for(auto& v:x.R)v=rng();
+        x.R[15]=start+4;x.R[1]=(k%3)?rng():(x.R[14]&1023);
+        if(k%2)x.R[7]=k%5;
+        x.cpsr.c=k&1;x.cpsr.v=k&2?true:false;
+        CPUState y;std::memcpy(&y,&x,sizeof x);
+        unsigned limit=k%10+1,reject=k%17,n=0;
+        Memory mem;
+        bool branched=false;
+        auto result=measured(x,[&](unsigned addr,unsigned raw){
+            assert(addr==y.R[15] && raw==expected(n));
+            if(n==reject)return Changed;
+            return Done;
+        },[&](unsigned addr,IrOp op,arm912::Path path){
+            auto i=ArmDecoder::decode(expected(n),addr);
+            assert(i.op==op);
+            uint32_t cycles=0;
+            auto r=Interpreter::step(y,mem,i,&cycles);
+            branched=r==Interpreter::Result::Branched;
+            assert((path==arm912::Branch)==branched);
+            assert(cycles==(branched?3u:1u));
+            assert(std::memcmp(&x,&y,sizeof x)==0);
+            return ++n==limit;
+        });
+        assert(n==result.n && result.taken==branched);
+        assert(std::memcmp(&x,&y,sizeof x)==0);
+        if(branched || n==8){
+            assert(result.stop==Done);
+            if(x.R[15]==start+40)++matches;
+            else if(x.R[15]==start)++repeat;
+            else {assert(x.R[15]==start+36);++fall;}
+        }else assert(result.stop==(n==limit?Deadline:Changed));
+    }
+    assert(matches && repeat && fall);
+    auto& s=arm910::sampler;
+    assert(s.seq.attempts()==120000 && s.seq.timed==120000/1021);
+    arm910::Totals totals;
+    for(unsigned i=0;i<6;++i)for(int j=0;j<30;++j)s.take(arm912::bases[i],false,true);
+    for(int j=0;j<10;++j)s.take(0x02099010,false,true);
+    totals.push(3,1000000,1000,25,true);
+    assert(!s.seq.attempts());
+    FILE* f=tmpfile();assert(f);totals.report(f,42);
+    long pos=ftell(f);totals.report(f,43);assert(ftell(f)==pos);rewind(f);
+    char buf[4096];std::string log;
+    while(fgets(buf,sizeof buf,f))log+=buf;
+    fclose(f);
+    for(auto field:{"[seq914] end_frame=42 band=32to50 frames=1 attempts=120000","quiet_frames=1 quiet_t3_ms=25.000",
+                    "[outside914] end_frame=42 band=32to50 outside_samples=10","region=02099000/A hits=10"})
+        assert(log.find(field)!=std::string::npos);
+    printf("120000 sequence tests passed, %u live guards checked, match=%u repeat=%u fall=%u\n",verified,matches,repeat,fall);
+}

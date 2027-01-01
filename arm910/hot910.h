@@ -2,6 +2,17 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+namespace arm914 {
+enum Stop : unsigned { Done, Deadline, Hook, Takeover, Mapping, Changed, Guard, Mode, Reasons };
+struct Seq {
+    uint64_t stops[Reasons]{},ops=0,ns=0,timed=0,timedOps=0,match=0;
+    uint64_t attempts()const{uint64_t n=0;for(auto v:stops)n+=v;return n;}
+    void add(const Seq& q){
+        for(unsigned j=0;j<Reasons;++j)stops[j]+=q.stops[j];
+        ops+=q.ops;ns+=q.ns;timed+=q.timed;timedOps+=q.timedOps;match+=q.match;
+    }
+};
+}
 namespace arm912 {
 enum Path : uint8_t { Alu, Load, Branch, Skipped, Store, Multiply, Other, Pc, Address, Shift, Flags, Trace, Thumb, Alignment, Outside };
 inline constexpr uint32_t bases[]={0x02057000,0x02057300,0x01ffdc00,0x01ffdd00,0x02103f00,0x02104000};
@@ -29,6 +40,8 @@ namespace arm910 {
 // bytes, registers or memory contents go into the runtime log.
 struct Sample { uint32_t pc; bool thumb, mapped; unsigned op; arm912::Path route; };
 struct Sampler {
+    arm914::Seq seq{};
+    unsigned serial=0;
     arm912::Counts counts[arm912::regions]{};
     unsigned next=1009,seed=12347,count=0,lost=0;
     std::array<Sample,1024> data{};
@@ -41,6 +54,10 @@ struct Sampler {
 };
 inline Sampler sampler;
 struct Hist {
+    arm914::Seq seq{};
+    unsigned frames=0,quietFrames=0;
+    uint64_t quietInsn=0,quietOps=0;
+    double quietMs=0;
     struct Bin {uint32_t id=0,n=0,example=0;};
     std::array<Bin,1024> bins{};
     unsigned samples=0,mapped=0,lost=0,collisions=0;
@@ -100,7 +117,7 @@ struct Hist {
         ++collisions;
     }
     void report(FILE* out,uint64_t frame,const char* band){
-        if(!instructions&&!samples&&!lost)return;
+        if(!frames&&!instructions&&!samples&&!lost)return;
         Bin top[4]{};
         for(auto b:bins)if(b.n)for(auto& k:top)if(b.n>k.n){auto old=k;k=b;b=old;}
         std::fprintf(out,"[arm910] end_frame=%llu band=%s t3_ms=%.3f insn=%llu entries=%llu samples=%u direct=%u lost=%u collisions=%u",
@@ -109,17 +126,37 @@ struct Hist {
         for(auto b:top)if(b.n)std::fprintf(out," region=%08x/%c hits=%u example_pc=%08x",
             unsigned(b.id & ~255u),(b.id&1)?'T':'A',b.n,unsigned(b.example));
         std::fputc('\n',out);
+        Bin outside[4]{};
+        unsigned outsideHits=0;
+        for(auto b:bins)if(b.n && arm912::region(b.id)==arm912::regions){
+            outsideHits+=b.n;
+            for(auto& k:outside)if(b.n>k.n){auto old=k;k=b;b=old;}
+        }
+        using namespace arm914;
+        auto u=[](uint64_t x){return (unsigned long long)x;};
+        std::fprintf(out,"[seq914] end_frame=%llu band=%s frames=%u attempts=%llu complete=%llu match=%llu seq_ops=%llu deadline=%llu hook=%llu takeover=%llu mapping=%llu changed=%llu guard=%llu mode=%llu timed=%llu timed_ops=%llu sampled_ns=%llu quiet_frames=%u quiet_t3_ms=%.3f quiet_insn=%llu quiet_ops=%llu\n",
+            u(frame),band,frames,u(seq.attempts()),u(seq.stops[Done]),u(seq.match),u(seq.ops),
+            u(seq.stops[Deadline]),u(seq.stops[Hook]),u(seq.stops[Takeover]),u(seq.stops[Mapping]),
+            u(seq.stops[Changed]),u(seq.stops[Guard]),u(seq.stops[Mode]),u(seq.timed),u(seq.timedOps),
+            u(seq.ns),quietFrames,quietMs,u(quietInsn),u(quietOps));
+        std::fprintf(out,"[outside914] end_frame=%llu band=%s outside_samples=%u lost=%u collisions=%u",u(frame),band,outsideHits,lost,collisions);
+        for(auto b:outside)if(b.n)std::fprintf(out," region=%08x/%c hits=%u example_pc=%08x",
+            unsigned(b.id&~255u),(b.id&1)?'T':'A',b.n,unsigned(b.example));
+        std::fputc('\n',out);
         detail(out,frame,band);
         *this={};
     }
 };
 struct Totals {
     Hist normal{},slow{},severe{},moderate{};
-    void push(unsigned band,uint64_t insn,uint64_t entries,double ms){
+    void push(unsigned band,uint64_t insn,uint64_t entries,double ms,bool quiet=false){
         auto& h=band==3?moderate:band==2?severe:band==1?slow:normal;
         for(unsigned i=0;i<arm912::regions;++i){
             h.counts[i].add(sampler.counts[i]); sampler.counts[i]={};
         }
+        ++h.frames;
+        if(quiet){++h.quietFrames;h.quietMs+=ms;h.quietInsn+=insn;h.quietOps+=sampler.seq.ops;}
+        h.seq.add(sampler.seq);sampler.seq={};
         h.instructions+=insn;h.entries+=entries;h.ms+=ms;
         for(unsigned j=0;j<sampler.count;++j) h.add(sampler.data[j]);
         h.lost+=sampler.lost;

@@ -59,3 +59,7 @@ sed -i 's/\[probe910\] v0.2.11 /[probe910] v0.2.12 arm912=targeted_t3_counts_pc_
 if ! grep -q 'counts\[area\]' "$runner/src/tier3.cpp"; then
     patch --batch --fuzz=0 -d "$runner/src" -p1 < arm912/six.patch
 fi
+if ! grep -q 'sequence914.h' "$runner/src/tier3.cpp"; then
+    patch --batch --fuzz=0 -d "$runner/src" -p1 < arm914/runtime.patch
+fi
+cp arm914/sequence914.h "$runner/src/"

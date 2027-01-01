@@ -1,0 +1,74 @@
+--- a/frontend.cpp
++++ b/frontend.cpp
+@@ -2804,7 +2804,7 @@
+     render211::Report renderLog{};
+     std::fprintf(stderr,"[renderer] candidate=030 quiet_after_ms=2000 reasons_overlap=1 worker_totals_overlap=1\n");
+     melonDS::NdsScanlineWaitEnable(true);
+-    std::fprintf(stderr,"[probe910] v0.2.13 regions=6 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
++    std::fprintf(stderr,"[probe910] v0.2.14 seq914=tail8 sample_period=1021 regions=6 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
+     BpopRetry save_retry;
+     uint64_t retry_frame = 0, peak_ticks = 0, late = 0, over25 = 0, over32 = 0;
+     uint64_t mobile_log_frames = 0, mobile_log_emu = 0, mobile_log_present = 0;
+--- a/tier3.cpp
++++ b/tier3.cpp
+@@ -30,6 +30,7 @@
+ #include "fast910.h"
+ #include "hot910.h"
+ #include "native912.h"
++#include "sequence914.h"
+ 
+ using armv4t::CPUState;
+ using armv4t::Interpreter;
+@@ -528,6 +529,52 @@
+         // across sleep. Tier 3 commits that debt with the first interpreted
+         // instruction, just as a generated bank's runtime_tick() does.
+         g_runtime_cycles += cyc + runtime_deferred_cycles_take();
++        // The normal load handles all memory effects. Only run its register-only
++        // tail while the scheduler lets us retire another instruction.
++        if(pc==arm914::start && g_nds_active==NDS_ARM9 && !thumb){
++            using namespace arm914;
++            auto& seq=arm910::sampler.seq;
++            if(route!=arm912::Load || ic.R[15]!=start+4 || traced || g_discover_static_misses)
++                ++seq.stops[arm914::Mode];
++            else if(guard>=49999990) ++seq.stops[Guard];
++            else if(g_runtime_cycles>=g_nds_fast_limit) ++seq.stops[Deadline];
++            else if(g_insn_hook_armed) ++seq.stops[Hook];
++            else {
++                sync_out(ic);
++                uint32_t fetchCost=0;
++                auto tail=measured(ic,[&](uint32_t at,uint32_t word)->Stop {
++                    if(g_runtime_cycles>=g_nds_fast_limit) return Deadline;
++                    if(g_insn_hook_armed) return Hook;
++                    if(nds_has_bank(at,0)) return Takeover;
++                    bool direct=false;
++                    if(!arm910::written(at,4,direct) || !direct) return Mapping;
++                    if(g_bus.read32(at)!=word) return Changed;
++                    ++g_stats.instructions[0];++g_insn_count[NDS_ARM9];
++                    coverage_note_exec(0,at);
++                    live_overlay_note_tier3(NDS_ARM9,at);
++                    fetchCost=arm910::cycles(at);
++                    g_bus.begin_instruction();
++                    return Done;
++                },[&](uint32_t at,armv4t::IrOp op,arm912::Path path){
++                    auto& s=arm910::sampler;
++                    ++s.counts[1].path[path];
++                    if(--s.next==0)s.take(at,false,true,unsigned(op),path);
++                    const auto cost=path==arm912::Branch?arm9_refill_cycles(ic.R[15]):fetchCost;
++                    g_runtime_cycles+=cost+runtime_deferred_cycles_take();
++                    // Only these registers and flags may change in this tail.
++                    g_cpu.R[6]=ic.R[6];g_cpu.R[7]=ic.R[7];g_cpu.R[14]=ic.R[14];
++                    g_cpu.R[15]=ic.R[15];g_cpu.cpsr=pack_cpsr(ic);
++                    return g_runtime_cycles>=g_nds_fast_limit;
++                });
++                guard+=tail.n;
++                // The shared exit path below handles deadlines, IRQs and
++                // return-stack matching even when the last step branches.
++                if(tail.taken){
++                    in.op=armv4t::IrOp::B;in.is_call=false;
++                    r=Interpreter::Result::Branched;
++                }
++            }
++        }
+         // Re-evaluated because this instruction just advanced the clock, and
+         // because anything it did that could need service (a HALTCNT store, a
+         // DMA start, an IRQ raise, an event break) has already zeroed the
