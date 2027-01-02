@@ -1,0 +1,95 @@
+--- a/frontend.cpp
++++ b/frontend.cpp
+@@ -2805,7 +2805,7 @@
+     render211::Report renderLog{};
+     std::fprintf(stderr,"[renderer] candidate=030 quiet_after_ms=2000 reasons_overlap=1 worker_totals_overlap=1\n");
+     melonDS::NdsScanlineWaitEnable(true);
+-    std::fprintf(stderr,"[probe910] v0.2.18 phase918=per_frame span917=active_frames seq916=guarded time_origin=runtime_start seq914=tail8 sample_period=1021 regions=10 arm915=jittered_step_ns_window8 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
++    std::fprintf(stderr,"[probe910] v0.2.19 split919=jittered phase918=per_frame span917=active_frames seq916=guarded time_origin=runtime_start seq914=tail8 sample_period=1021 regions=10 arm915=jittered_step_ns_window8 arm912=targeted_t3_counts_pc_sampled t3=arm9 region_bytes=256 pc_sampling=jittered time_ms=1 slow_threshold_ms=25 worker_totals_overlap=1 queue_units=frames\n");
+     BpopRetry save_retry;
+     uint64_t retry_frame = 0, peak_ticks = 0, late = 0, over25 = 0, over32 = 0;
+     uint64_t mobile_log_frames = 0, mobile_log_emu = 0, mobile_log_present = 0;
+--- a/tier3.cpp
++++ b/tier3.cpp
+@@ -33,6 +33,7 @@
+ #include "sequence914.h"
+ #include "loops916.h"
+ #include "outer918.h"
++#include "entry919.h"
+ 
+ using armv4t::CPUState;
+ using armv4t::Interpreter;
+@@ -426,8 +427,8 @@
+ 
+         const unsigned area=g_nds_active==NDS_ARM9?arm912::region(fetch_addr):arm912::regions;
+         // The existing jittered sample identifies normal region steps,
+-        // excluding both guarded tails. No new clock call for other areas.
+-        const bool time918=area==1 && !thumb && arm910::sampler.next==1;
++        // excluding guarded sequences. Also sample 570, 1ffdc and 1ffdd.
++        const bool time918=area<4 && !thumb && arm910::sampler.next==1;
+         using Clock918=std::chrono::steady_clock;
+         auto start918=time918?Clock918::now():Clock918::time_point{};
+         const bool new915=area>=arm915::first && area<arm912::regions;
+@@ -542,8 +543,9 @@
+         g_runtime_cycles += cyc + runtime_deferred_cycles_take();
+         if(time918){
+             auto& sample=arm910::sampler;
+-            sample.normalNs+=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock918::now()-start918).count();
+-            ++sample.normalSamples;
++            const auto elapsed919=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock918::now()-start918).count();
++            sample.split.add(area,fetch_addr,elapsed919);
++            if(area==1){sample.normalNs+=elapsed919;++sample.normalSamples;}
+         }
+         if(new915 && !thumb){
+             auto& profile=arm910::sampler.profile[area-arm915::first];
+@@ -643,6 +645,50 @@
+                 }
+             }
+         }
++        if(pc==arm919::load && g_nds_active==NDS_ARM9 && !thumb){
++            using namespace arm914;
++            auto& q=arm910::sampler.entry;
++            if(route!=arm912::Load || in.raw!=0xe590c010u || ic.R[15]!=pc+4 ||
++               traced || g_discover_static_misses) ++q.stops[arm914::Mode];
++            else if(guard>=49999988) ++q.stops[Guard];
++            else if(g_runtime_cycles>=g_nds_fast_limit) ++q.stops[Deadline];
++            else if(g_insn_hook_armed) ++q.stops[Hook];
++            else {
++                using Clock=std::chrono::steady_clock;
++                auto& s=arm910::sampler;
++                const bool timed=(++s.serial919%1021u)==0;
++                sync_out(ic);
++                auto begin=timed?Clock::now():Clock::time_point{};
++                uint32_t fetchCost=0;
++                auto before=[&](uint32_t at,uint32_t word)->Stop{
++                    if(g_runtime_cycles>=g_nds_fast_limit)return Deadline;
++                    if(g_insn_hook_armed || g_runtime_deep_trace)return Hook;
++                    if(nds_has_bank(at,0))return Takeover;
++                    bool direct=false;
++                    if(!arm910::written(at,4,direct) || !direct)return Mapping;
++                    if(g_bus.read32(at)!=word)return Changed;
++                    ++g_stats.instructions[0];++g_insn_count[NDS_ARM9];
++                    coverage_note_exec(0,at);live_overlay_note_tier3(NDS_ARM9,at);
++                    fetchCost=arm910::cycles(at);
++                    g_bus.begin_instruction();
++                    return Done;
++                };
++                auto after=[&](uint32_t at,armv4t::IrOp op,unsigned dst){
++                    constexpr auto path=arm912::Alu;
++                    ++s.counts[1].path[path];
++                    if(--s.next==0)s.take(at,false,true,unsigned(op),path);
++                    g_runtime_cycles+=fetchCost+runtime_deferred_cycles_take();
++                    g_cpu.R[dst]=ic.R[dst];g_cpu.R[15]=ic.R[15];
++                    return g_runtime_cycles>=g_nds_fast_limit;
++                };
++                auto tail=arm919::entry(ic,before,after);
++                if(timed){
++                    q.ns+=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-begin).count();
++                    ++q.timed;q.timedOps+=tail.n;
++                }
++                guard+=tail.n;++q.stops[tail.stop];q.ops+=tail.n;
++            }
++        }
+         if(pc==arm918::load && g_nds_active==NDS_ARM9 && !thumb){
+             using namespace arm914;
+             auto& q=arm910::sampler.outer;

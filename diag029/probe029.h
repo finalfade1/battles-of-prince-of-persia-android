@@ -46,7 +46,8 @@ struct Buffer {
         uint64_t frame,insn,region,think,ordinary,ordinaryNs;
         double elapsed,ms,t3;
         bool quiet,active;
-        arm914::Seq inner,outer;
+        arm914::Seq inner,outer,entry;
+        arm910::Breakdown919 split;
     };
     std::array<Phase,64> phases{};
     unsigned nphase=0,context=0;
@@ -54,26 +55,35 @@ struct Buffer {
         auto u=[](uint64_t v){return (unsigned long long)v;};
         for(unsigned i=0;i<nphase;++i){
             const auto& x=phases[i];const auto& a=x.inner;const auto& b=x.outer;
-            const auto normal=x.region>=a.ops+b.ops?x.region-a.ops-b.ops:0;
-            std::fprintf(out,"[phase918] f=%llu elapsed_ms=%.3f emu_ms=%.3f t3_ms=%.4f quiet=%u active=%u t3_ops=%llu region573=%llu think_ops=%llu inner_ops=%llu outer_ops=%llu normal_ops=%llu inner_sample_ops=%llu inner_ns=%llu outer_sample_ops=%llu outer_ns=%llu normal_samples=%llu normal_ns=%llu inner_limit=%llu outer_limit=%llu outer_tries=%llu outer_complete=%llu outer_eq=%llu outer_changed=%llu outer_other=%llu\n",
+            const auto& e=x.entry;
+            const auto special=a.ops+b.ops+e.ops;
+            const auto normal=x.region>=special?x.region-special:0;
+            std::fprintf(out,"[phase918] f=%llu elapsed_ms=%.3f emu_ms=%.3f t3_ms=%.4f quiet=%u active=%u t3_ops=%llu region573=%llu think_ops=%llu inner_ops=%llu outer_ops=%llu normal_ops=%llu inner_sample_ops=%llu inner_ns=%llu outer_sample_ops=%llu outer_ns=%llu normal_samples=%llu normal_ns=%llu inner_limit=%llu outer_limit=%llu outer_tries=%llu outer_complete=%llu outer_eq=%llu outer_changed=%llu outer_other=%llu",
                 u(x.frame),x.elapsed,x.ms,x.t3,unsigned(x.quiet),unsigned(x.active),u(x.insn),u(x.region),u(x.think),
                 u(a.ops),u(b.ops),u(normal),u(a.timedOps),u(a.ns),u(b.timedOps),u(b.ns),u(x.ordinary),u(x.ordinaryNs),
                 u(a.stops[arm914::Deadline]),u(b.stops[arm914::Deadline]),u(b.attempts()),u(b.stops[arm914::Done]),
                 u(b.match),u(b.stops[arm914::Changed]),u(b.attempts()-b.stops[arm914::Done]-b.stops[arm914::Changed]-b.stops[arm914::Deadline]));
+            std::fprintf(out," entry_ops=%llu entry_tries=%llu entry_done=%llu entry_limit=%llu entry_changed=%llu entry_other=%llu entry_sample_ops=%llu entry_ns=%llu",
+                u(e.ops),u(e.attempts()),u(e.stops[arm914::Done]),u(e.stops[arm914::Deadline]),u(e.stops[arm914::Changed]),
+                u(e.attempts()-e.stops[arm914::Done]-e.stops[arm914::Deadline]-e.stops[arm914::Changed]),u(e.timedOps),u(e.ns));
+            constexpr const char* names[]={"stack573","load573","branch573","rest573","adj570","adjdc","adjdd"};
+            for(unsigned j=0;j<7;++j)
+                if(x.split.samples[j])std::fprintf(out," %s_n=%llu %s_ns=%llu",names[j],u(x.split.samples[j]),names[j],u(x.split.ns[j]));
+            std::fputc('\n',out);
         }
         nphase=0;
     }
     void observePhase(FILE* out,uint64_t frame,uint64_t insn,double ms,double t3,bool quiet){
         const auto& s=arm910::sampler;
         auto think=arm916::current[0].ops;
-        const bool active=s.seq.attempts() || s.outer.attempts() || think;
+        const bool active=s.seq.attempts() || s.outer.attempts() || s.entry.attempts() || think;
         if(active)context=8;
         else if(context)--context;
         else return;
         uint64_t region=0;
         for(auto n:s.counts[1].path)region+=n;
         if(nphase==phases.size())flushPhase(out);
-        phases[nphase++]={frame,insn,region,think,s.normalSamples,s.normalNs,elapsed,ms,t3,quiet,active,s.seq,s.outer};
+        phases[nphase++]={frame,insn,region,think,s.normalSamples,s.normalNs,elapsed,ms,t3,quiet,active,s.seq,s.outer,s.entry,s.split};
     }
 
     Span917 active[2]{};

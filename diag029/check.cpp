@@ -17,6 +17,10 @@ int main(){
         arm916::current[1].ops=4;arm916::current[1].ends[arm916::Limit]=1;
         arm916::current[2].reads=2;arm916::current[2].busy=1;arm916::current[2].repeat=1;
         auto& sm=arm910::sampler;
+        sm.entry.ops=3;sm.entry.stops[arm914::Deadline]=1;
+        sm.entry.timedOps=3;sm.entry.ns=88;
+        sm.split.add(1,0x0205736c,60);sm.split.add(1,0x02057374,40);
+        sm.split.add(0,0x02057050,30);sm.split.add(2,0x01ffdc20,50);sm.split.add(3,0x01ffddf4,65);
         sm.outer.ops=10;sm.outer.stops[arm914::Done]=1;
         sm.outer.timedOps=10;sm.outer.ns=201;
         sm.seq.ops=4;sm.seq.stops[arm914::Deadline]=1;
@@ -36,7 +40,9 @@ int main(){
         std::string s=line;
         if(s.find("[phase918]")==0){
             assert(s.find("f="+std::to_string(phases++)+" ")!=std::string::npos);
-            assert(s.find("region573=19 think_ops=3 inner_ops=4 outer_ops=10 normal_ops=5 ")!=std::string::npos);
+            assert(s.find("region573=19 think_ops=3 inner_ops=4 outer_ops=10 normal_ops=2 ")!=std::string::npos);
+            assert(s.find("entry_ops=3 entry_tries=1 entry_done=0 entry_limit=1 entry_changed=0 entry_other=0 entry_sample_ops=3 entry_ns=88")!=std::string::npos);
+            assert(s.find("stack573_n=1 stack573_ns=60 load573_n=1 load573_ns=40 adj570_n=1 adj570_ns=30 adjdc_n=1 adjdc_ns=50 adjdd_n=1 adjdd_ns=65")!=std::string::npos);
             assert(s.find("outer_sample_ops=10 outer_ns=201 normal_samples=2 normal_ns=100 inner_limit=1 ")!=std::string::npos);
         }
         if(s.find("[span917]")==0){
@@ -69,6 +75,7 @@ int main(){
         }
     }
     assert(n==69 && h==2 && spans==2 && phases==70);
+    assert(!arm910::sampler.entry.ops && !arm910::sampler.split.samples[0]);
     assert(!arm910::sampler.outer.ops && !arm910::sampler.normalNs);
     for(unsigned i=70;i<80;++i)buf.record(f,a,b,i,16000,1000000,0,0,0,0,0,false,690000ull+(i-69)*16000ull);
     assert(buf.nphase==8 && !buf.phases[7].active);

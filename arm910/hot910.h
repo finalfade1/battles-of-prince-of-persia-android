@@ -46,7 +46,27 @@ namespace arm910 {
 // The interpreter and frame collector share the scheduler thread. No code
 // bytes, registers or memory contents go into the runtime log.
 struct Sample { uint32_t pc; bool thumb, mapped; unsigned op; arm912::Path route; };
+// Use the existing jittered instruction sample. Bucket 0 is stack I/O,
+// 1 ordinary loads, 2 branches, 3 other 573 work, 4-6 nearby routines.
+struct Breakdown919 {
+    uint64_t samples[7]{},ns[7]{};
+    void add(unsigned area,unsigned pc,uint64_t elapsed){
+        unsigned i;
+        if(area==1){
+            switch(pc&255u){
+            case 0x6c:case 0xfc:case 0xac:i=0;break;
+            case 0x74:case 0x8c:case 0x98:case 0xc4:i=1;break;
+            case 0x90:case 0xb0:case 0xd4:case 0xe4:case 0xf0:i=2;break;
+            default:i=3;
+            }
+        }else i=area==0?4:area==2?5:6;
+        ++samples[i];ns[i]+=elapsed;
+    }
+};
 struct Sampler {
+    arm914::Seq entry{};
+    Breakdown919 split{};
+    unsigned serial919=0;
     arm914::Seq outer{};
     unsigned serial918=0;
     uint64_t normalSamples=0,normalNs=0;
@@ -178,6 +198,7 @@ struct Totals {
         }
         ++h.frames;
         if(quiet){++h.quietFrames;h.quietMs+=ms;h.quietInsn+=insn;h.quietOps+=sampler.seq.ops;}
+        sampler.entry={};sampler.split={};
         sampler.outer={};sampler.normalNs=sampler.normalSamples=0;
         h.seq.add(sampler.seq);sampler.seq={};
         h.instructions+=insn;h.entries+=entries;h.ms+=ms;

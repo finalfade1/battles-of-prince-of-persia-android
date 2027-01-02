@@ -1,4 +1,5 @@
 #include "outer918.h"
+#include "entry919.h"
 #include "arm_decode.h"
 #include <random>
 #include <cassert>
@@ -18,8 +19,11 @@ struct Memory: Bus {
 using namespace arm914;
 int main(){
     std::mt19937 rng(914);
-    unsigned pc,word,verified=0,outerWords=0;
+    unsigned pc,word,verified=0,outerWords=0,live19=0;
     while(scanf("%x%x",&pc,&word)==2){
+        if(pc>arm919::load && pc<arm919::load+24){
+            assert(arm919::words[(pc-arm919::load-4)/4]==word);++live19;
+        }
         if(pc>arm918::load && pc<start){
             assert(arm918::words[(pc-arm918::load-4)/4]==word);++outerWords;
         }
@@ -29,6 +33,32 @@ int main(){
     }
     assert(!verified || verified==8);
     assert(!outerWords || outerWords==10);
+    assert(!live19 || live19==5);
+    std::mt19937 rng19(919);
+    for(unsigned k=0;k<60000;++k){
+        CPUState c{};
+        for(auto& v:c.R)v=rng19();
+        c.R[15]=arm919::load+4;
+        c.cpsr.n=k&1;c.cpsr.z=k&2;c.cpsr.c=k&4;c.cpsr.v=k&8;
+        CPUState ref;std::memcpy(&ref,&c,sizeof c);Memory mem;
+        unsigned n=0,cap=k%6+1,bad=(k/6)%8;
+        auto before=[&](unsigned at,unsigned word){
+            assert(ref.R[15]==at && word==arm919::words[n]);
+            return n==bad?Changed:Done;
+        };
+        auto after=[&](unsigned at,IrOp op,unsigned dst){
+            auto i=ArmDecoder::decode(arm919::words[n],at);
+            assert(i.op==op && i.rd==dst);
+            uint32_t cycles=0;
+            assert(Interpreter::step(ref,mem,i,&cycles)==Interpreter::Result::Normal);
+            assert(!memcmp(&ref,&c,sizeof c) && cycles==1 && !mem.reads && !mem.writes);
+            return ++n==cap;
+        };
+        auto r=arm919::entry(c,before,after);
+        assert(n==r.n && !r.taken && !memcmp(&ref,&c,sizeof c));
+        assert(r.stop==(n==5?Done:n==cap?Deadline:Changed));
+    }
+    printf("60000 entry comparisons passed, %u live words checked\n",live19);
     unsigned live918=0;
     for(unsigned k=0;k<100000;k++){
         CPUState x{};for(auto& v:x.R)v=rng();
